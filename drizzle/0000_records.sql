@@ -1,0 +1,1 @@
+CREATE TABLE user_records (user_id TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, updated_at TEXT NOT NULL);
