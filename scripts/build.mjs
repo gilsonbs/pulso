@@ -6,7 +6,9 @@ for (const [path, type] of Object.entries({
   '/data.js':'text/javascript; charset=utf-8', '/planos.js':'text/javascript; charset=utf-8', '/cloud.js':'text/javascript; charset=utf-8',
   '/alimentos.js':'text/javascript; charset=utf-8', '/catalogo.js':'text/javascript; charset=utf-8',
   '/LICENSE-TACO.txt':'text/plain; charset=utf-8',
-  '/styles.css':'text/css; charset=utf-8', '/assets/treino.webp':'image/webp'
+  '/styles.css':'text/css; charset=utf-8', '/assets/treino.webp':'image/webp',
+  '/manifest.webmanifest':'application/manifest+json; charset=utf-8', '/sw.js':'text/javascript; charset=utf-8',
+  '/assets/icon-192.png':'image/png', '/assets/icon-512.png':'image/png', '/assets/apple-touch-icon.png':'image/png'
 })) {
   assets[path] = {type, data:(await readFile(path === '/' ? 'index.html' : path.slice(1))).toString('base64')};
 }

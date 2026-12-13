@@ -235,6 +235,15 @@ function chart(w) {
 function shortcut(symbol,title,detail,action,color='') {
   return '<button type="button" class="shortcut" data-action="'+action+'">'+tile(symbol,color)+'<span class="copy"><strong>'+title+'</strong><small>'+detail+'</small></span>'+icon('right')+'</button>';
 }
+const standalone = () => navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+function installHint() {
+  let closed;
+  try {closed=localStorage.getItem('pulso-install-hint');} catch {}
+  if(closed || standalone() || !isIOS()) return '';
+  return '<section class="card install"><div><h2>Instale o Pulso no iPhone</h2><p class="small">No Safari, toque em Compartilhar e depois em <strong>Adicionar à Tela de Início</strong>. O app abre em tela cheia e funciona sem internet. Na primeira vez, entre na sua conta pelo ícone.</p></div>'+
+    ibtn('close','Fechar dica de instalação','install-hint-close')+'</section>';
+}
 function todayPage() {
   const d = db(), active = d.active, routine = d.routines.find(r=>r.id===d.plan);
   const work = active || routine;
@@ -246,7 +255,7 @@ function todayPage() {
   return '<div class="today-head">'+section(name?'Olá, '+name+'!':'Olá!', 'Seu treino, sua alimentação e seu progresso em um só lugar.',
     '<div class="head-meal">'+btn('Registrar refeição','meal-new',{type:'alt',symbol:'plus'})+'</div>',
     icon('sun')+esc(dateFmt(today(),{weekday:'long',day:'numeric',month:'long'}).replace(',',' ·')))+'</div>'+
-    '<div class="grid"><section class="hero"><span class="chip">'+icon('dumbbell')+(active?'Treino em andamento':routine?'Treino planejado':'Seu próximo treino')+'</span>'+
+    installHint()+'<div class="grid"><section class="hero"><span class="chip">'+icon('dumbbell')+(active?'Treino em andamento':routine?'Treino planejado':'Seu próximo treino')+'</span>'+
     '<h2>'+esc(work?.name || 'Monte seu treino')+'</h2><p>'+esc(active?'Seu progresso fica salvo a cada série.':routine?.note || (routine?'Sua rotina selecionada':'Crie uma rotina ou escolha um modelo.'))+'</p>'+
     (work?'<div class="meta"><span class="line">'+icon('layers')+count+' exercícios</span><span class="line">'+icon(active?'check':'clock')+(active?finished+' séries registradas':'~'+min+' min')+'</span></div>':'<div class="meta"></div>')+
     btn(active?'Retomar treino':routine?'Iniciar treino':'Ver rotinas',active?'resume':routine?'start':'training',{type:'lime',symbol:active||routine?'play':'arrow',id:routine?.id})+
@@ -867,6 +876,7 @@ const handlers = {
   },
   'plan-use':usePlan,
   'activity-new':activityEditor,
+  'install-hint-close':()=>{try{localStorage.setItem('pulso-install-hint','1');}catch{} render();},
   'activity-remove':id=>{db().activities=activityList().filter(a=>a.id!==id);save();render();toast('Atividade removida.');},
 };
 function moveExercise(offset) {
@@ -918,4 +928,7 @@ document.addEventListener('submit',event=>{
   }
 });
 dialog.addEventListener('close',()=>{stopPreview?.();modalAction=null;modalInput=null;});
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')) {
+  navigator.serviceWorker.register('/sw.js').catch(error=>console.warn('Pulso: modo offline indisponível',error));
+}
 render();

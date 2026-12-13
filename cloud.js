@@ -64,7 +64,17 @@ function cloudPersist() {
   if (!dialog.open && !$('#profile-form') && !$('#set-form')) render();
   cloudPaint();
 }
+// De volta à rede depois de abrir sem internet: confirma que a sessão é da mesma conta antes de enviar.
+async function cloudRecheck() {
+  let response;
+  try {response=await fetch('/api/account',{cache:'no-store'});} catch {return;}
+  const user=response.ok?await response.json().catch(()=>null):null;
+  if(user?.id===cloud.user.id) {cloud.offline=false;cloud.status='Sincronizando…';cloudPaint();return cloudSync();}
+  try{localStorage.removeItem(lastUserKey);}catch{}
+  location.reload();
+}
 async function cloudSync() {
+  if (cloud.offline) return cloudRecheck();
   if (!cloud.user || cloud.busy || cloud.conflict) return;
   if (!cloud.dirty && (dialog.open || $('#profile-form') || $('#set-form'))) return;
   cloud.busy=true;
@@ -104,8 +114,23 @@ function cloudAccount() {
       });return;
   }
   openDialog('Minha conta','<p>'+esc(cloud.user.email)+'</p><p class="small">'+esc(cloud.status)+'</p><p>Use esta mesma conta ChatGPT no celular e no computador para acessar seus registros.</p>'+
-    '<div class="actions"><button class="btn alt" type="button" id="sync-now">Sincronizar agora</button><a class="btn alt" href="/signout-with-chatgpt?return_to=/" target="_top">Sair da conta</a></div>');
+    '<div class="actions"><button class="btn alt" type="button" id="sync-now">Sincronizar agora</button><a class="btn alt" id="sign-out" href="/signout-with-chatgpt?return_to=/" target="_top">Sair da conta</a></div>');
   $('#sync-now').onclick=()=>{dialog.close();cloudSync();};
+  $('#sign-out').onclick=()=>{try{localStorage.removeItem(lastUserKey);}catch{}};
+}
+// Última conta que entrou neste aparelho: sem internet, o app abre com os registros guardados dela.
+const lastUserKey='pulso-last-user';
+function openOffline() {
+  let last;
+  try {last=JSON.parse(localStorage.getItem(lastUserKey));} catch {}
+  if(!last?.id) return false;
+  cloud.user=last;cloud.offline=true;
+  let cached;
+  try {cached=JSON.parse(localStorage.getItem(cloudKey()));} catch {}
+  state.personal=cached?.data||fresh();cloud.base=cached?.base||fresh();cloud.version=cached?.version||0;cloud.dirty=!!cached?.dirty;
+  state.mode='personal';cloud.status='Sem conexão. As alterações serão enviadas quando a conexão voltar.';
+  $('#main').inert=false;render();cloudPaint();
+  return true;
 }
 async function cloudBoot() {
   const localBefore=clone(state.personal);
@@ -113,7 +138,9 @@ async function cloudBoot() {
   if (location.protocol==='file:') return;
   $('#main').inert=true;cloudPaint();
   try {
-    const response=await fetch('/api/account',{cache:'no-store'});
+    let response;
+    try {response=await fetch('/api/account',{cache:'no-store'});}
+    catch(error) {if(openOffline()) return; throw error;}
     if(response.status===404 && ['localhost','127.0.0.1'].includes(location.hostname)) {
       cloud.local=true;
       $('#main').inert=false;
@@ -122,6 +149,7 @@ async function cloudBoot() {
     }
     if(!response.ok) throw new Error('Entre na sua conta para acessar seus registros.');
     cloud.user=await response.json();
+    try {localStorage.setItem(lastUserKey,JSON.stringify({id:cloud.user.id,email:cloud.user.email}));} catch {}
     let cached;
     try {cached=JSON.parse(localStorage.getItem(cloudKey()));}catch{}
     state.personal=cached?.data||fresh();cloud.base=cached?.base||fresh();cloud.version=cached?.version||0;cloud.dirty=!!cached?.dirty;
@@ -136,7 +164,7 @@ async function cloudBoot() {
       });
     }
   } catch(error) {
-    state.personal=fresh();state.mode='personal';cloud.status=error.message;render();cloudPaint();
+    state.personal=fresh();state.mode='personal';cloud.status=navigator.onLine?error.message:'Sem conexão. Conecte-se para entrar na sua conta.';render();cloudPaint();
   } finally {
     if(cloud.user) $('#main').inert=false;
   }
