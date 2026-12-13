@@ -242,12 +242,13 @@ function shortcut(symbol,title,detail,action,color='') {
 }
 const standalone = () => navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-function installHint() {
+function installHint(profile=false) {
   let closed;
   try {closed=localStorage.getItem('pulso-install-hint');} catch {}
-  if(closed || standalone() || !isIOS()) return '';
-  return '<section class="card install"><div><h2>Instale o Pulso no iPhone</h2><p class="small">No Safari, toque em Compartilhar e depois em <strong>Adicionar à Tela de Início</strong>. O app abre em tela cheia e funciona sem internet. Na primeira vez, entre na sua conta pelo ícone.</p></div>'+
-    ibtn('close','Fechar dica de instalação','install-hint-close')+'</section>';
+  if((closed && !profile) || standalone() || !isIOS()) return '';
+  return '<section class="card install"><div><div class="line"><img src="/assets/apple-touch-icon.png" width="44" height="44" alt="" style="border-radius:10px"><h2>Coloque o Pulso na Tela de Início</h2></div>'+
+    '<p class="small">No Safari, toque em <strong>Compartilhar</strong> e escolha <strong>Adicionar à Tela de Início</strong>. Se aparecer a opção <strong>Abrir como App da Web</strong>, ative-a. Toque em <strong>Adicionar</strong>.</p></div>'+
+    (profile?'':ibtn('close','Fechar dica de instalação','install-hint-close'))+'</section>';
 }
 function todayPage() {
   const d = db(), active = d.active, routine = d.routines.find(r=>r.id===d.plan);
@@ -815,7 +816,7 @@ function profilePage() {
   const logs=d.sessions.filter(s=>s.items.some(i=>i.exercise===selected && i.logs.length)).map(s=>({
     date:s.date, name:s.name, load:Math.max(...s.items.filter(i=>i.exercise===selected).flatMap(i=>i.logs.map(log=>log.load)))
   }));
-  return section('Perfil','Suas preferências, histórico de treino e evolução.')+
+  return section('Perfil','Suas preferências, histórico de treino e evolução.')+installHint(true)+
     '<div class="grid"><div class="stack"><section class="card stack"><div class="line">'+tile('user')+'<div><h2>Meu perfil</h2><p class="small">Dados opcionais</p></div></div>'+
     '<form class="stack" id="profile-form"><div class="fields">'+field('Nome',input('name',p.name,'maxlength="60" autocomplete="given-name" placeholder="Como quer ser chamado?"'))+
     field('Identificação',select('identity',['Homem','Mulher'],p.identity,'Prefiro não informar'))+

@@ -122,8 +122,31 @@ assert.match(html, /id="main"/);
 for (const [,path] of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) {
   const file = await get(path);
   assert.equal(file.status,200,path);
-  assert.equal(await file.text(),await read(path),path);
+  if(path==='/apple-touch-icon-180x180.png')continue;
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()),await readFile(path.replace(/^\//,'')),path);
 }
+assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon-180x180\.png"/);
+const appleIcon=await readFile('assets/apple-touch-icon.png');
+assert.equal(appleIcon.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+assert.equal(appleIcon.readUInt32BE(16),180);
+assert.equal(appleIcon.readUInt32BE(20),180);
+assert.equal(appleIcon[25],2,'O ícone deve ser um PNG RGB opaco.');
+for(const suffix of ['','-180x180','-precomposed','-180x180-precomposed']){
+  const path='/apple-touch-icon'+suffix+'.png';
+  const image=await get(path);
+  assert.equal(image.status,200,path);
+  assert.equal(image.headers.get('Content-Type'),'image/png');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()),appleIcon,path);
+  const head=await worker.fetch(new Request('https://pulso.test'+path,{method:'HEAD'}),{});
+  assert.equal(head.status,200);
+  assert.equal(Number(head.headers.get('content-length')),appleIcon.length);
+  assert.equal(head.body,null);
+}
+const favicon=await get('/favicon.ico');
+assert.equal(favicon.headers.get('content-type'),'image/x-icon');
+const ico=Buffer.from(await favicon.arrayBuffer());
+assert.equal(ico.subarray(0,6).toString('hex'),'000001000100');
+assert.deepEqual(ico.subarray(ico.readUInt32LE(18)),await readFile('assets/icon-192.png'));
 for (const path of ['/api/state','/api/account']) assert.equal((await get(path)).status,401);
 assert.equal((await get('/.openai/hosting.json')).status,404);
 assert.equal((await get('/assets/treino.webp')).status,200);

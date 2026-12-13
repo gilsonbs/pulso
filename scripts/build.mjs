@@ -12,6 +12,23 @@ for (const [path, type] of Object.entries({
 })) {
   assets[path] = {type, data:(await readFile(path === '/' ? 'index.html' : path.slice(1))).toString('base64')};
 }
+// O Safari também consulta os endereços convencionais na raiz da origem.
+const appleIcon = assets['/assets/apple-touch-icon.png'];
+for (const suffix of ['', '-precomposed', '-180x180', '-180x180-precomposed']) {
+  assets['/apple-touch-icon'+suffix+'.png'] = appleIcon;
+}
+// ICO com uma entrada PNG de 192 px, reutilizando o ícone do manifesto.
+const png = Buffer.from(assets['/assets/icon-192.png'].data, 'base64');
+const ico = Buffer.alloc(22);
+ico.writeUInt16LE(1,2);
+ico.writeUInt16LE(1,4);
+ico[6]=png.readUInt32BE(16);
+ico[7]=png.readUInt32BE(20);
+ico.writeUInt16LE(1,10);
+ico.writeUInt16LE(png[25]===2 ? 24 : 32,12);
+ico.writeUInt32LE(png.length,14);
+ico.writeUInt32LE(ico.length,18);
+assets['/favicon.ico']={type:'image/x-icon',data:Buffer.concat([ico,png]).toString('base64')};
 const api = (await readFile('worker/api.mjs','utf8')).replace('export async function api', 'async function api');
 const worker = `${api}
 const assets = ${JSON.stringify(assets)};
@@ -27,7 +44,7 @@ export default {
     if (!['GET','HEAD'].includes(request.method)) return new Response(null,{status:405});
     const bytes = Uint8Array.from(atob(asset.data), c => c.charCodeAt(0));
     return new Response(request.method === 'HEAD' ? null : bytes, {headers:{
-      'Content-Type':asset.type, 'Cache-Control':'no-cache',
+      'Content-Type':asset.type, 'Content-Length':String(bytes.length), 'Cache-Control':'no-cache',
       'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin'
     }});
   }
