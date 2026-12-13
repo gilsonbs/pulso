@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFile, readdir} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+
+const read = path => readFile(path,'utf8');
+const hosting = JSON.parse(await read('.openai/hosting.json'));
+assert.equal(hosting.project_id,'appgprj_6b1d5a863e948191af305d4d1b81b5dd');
+assert.equal(hosting.d1,'DB');
+for (const dir of ['.', 'worker', 'scripts']) {
+  for (const file of await readdir(dir)) {
+    if (/\.m?js$/.test(file)) execFileSync(process.execPath, ['--check', dir+'/'+file], {stdio:'inherit'});
+  }
+}
+
+const catalog = await read('exercicios.js') + '\n' + await read('musculos.js');
+assert.ok(runInNewContext(catalog + `
+  exercises.length >= 81 &&
+  new Set(exercises.map(e=>e.id)).size===exercises.length &&
+  exercises.every(e=>anatomy.groups(e)[0].length && !anatomy.keywords(e).includes("undefined"))
+`, {}, {timeout:2000}), 'Revise os exercícios e o mapa muscular.');
+
+await import('./build.mjs');
+const {default: worker} = await import('../dist/server/index.js');
+const get = path => worker.fetch(new Request(new URL(path,'https://pulso.test')), {});
+const home = await get('/');
+assert.equal(home.status,200);
+const html = await home.text();
+assert.match(html, /id="main"/);
+for (const [,path] of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) {
+  const file = await get(path);
+  assert.equal(file.status,200,path);
+  assert.equal(await file.text(),await read(path),path);
+}
+for (const path of ['/api/state','/api/account']) assert.equal((await get(path)).status,401);
+assert.equal((await get('/.openai/hosting.json')).status,404);
+assert.equal((await get('/assets/treino.webp')).status,200);
+assert.deepEqual(JSON.parse(await read('dist/.openai/hosting.json')),hosting);
+assert.equal(await read('dist/drizzle/0000_records.sql'),await read('drizzle/0000_records.sql'));
+console.log('Validação do Pulso concluída.');

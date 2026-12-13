@@ -1,6 +1,14 @@
 # Pulso web
 
-App de treinos e alimentação com login pela conta ChatGPT e sincronização entre aparelhos. Hospedagem privada, acessível ao proprietário da conta.
+App de treinos e alimentação com login pela conta ChatGPT e sincronização entre aparelhos. O [Pulso](https://pulso-gilson.gilson-barreto2009.chatgpt.site) é público e os registros são privados por conta.
+
+## Publicação automática
+
+O código de produção vem da branch `main` de `gilsonbs/pulso`. Para enviar uma versão a partir da pasta do Sites, use `git push github main`. O GitHub Actions executa `node scripts/verify.mjs` e disponibiliza um pacote Git privado por 14 dias. As propostas de alteração passam pelas verificações sem gerar uma publicação.
+
+A tarefa vinculada ao Sites verifica a versão de hora em hora. Ela só publica o commit atual da main com o fluxo Pulso CI aprovado. O horário da publicação depende da conclusão das verificações e da próxima execução da tarefa. Mudanças do banco ou da configuração de hospedagem exigem revisão. Se houver conflito de histórico, reconcilie os repositórios sem forçar o envio.
+
+Para desfazer uma mudança, use `git revert` e envie o novo commit à main. Se o pacote tiver expirado, execute Pulso CI novamente em Actions. As credenciais do Sites ficam fora do GitHub.
 
 ## Desenvolvimento
 
