@@ -22,6 +22,20 @@ Alterações ficam em cache durante falhas de conexão e são reenviadas. Regist
 
 As credenciais temporárias do repositório são fornecidas por Sites e devem permanecer fora dos arquivos. A publicação usa `site-workflow.mjs` e as ferramentas nativas de Sites.
 
+## Planos por objetivo e gasto calórico
+
+`planos.js` reúne cinco planos-base (hipertrofia, emagrecimento, força, resistência e saúde geral) e seis combinações de dois objetivos. Na aba Treinos › Planos por objetivo, o usuário escolhe até dois objetivos; o primeiro define a estrutura. O plano pode ser copiado para Minhas rotinas.
+
+O plano de perda de gordura abdominal combina circuitos, cardio e um bloco de core. Não existe queima localizada: o resultado depende do déficit calórico.
+
+No Perfil, o peso desejado e o prazo geram uma meta diária de calorias: gasto estimado − (kg a perder × 7.700 ÷ dias). O déficit é limitado a 1% do peso por semana e 25% do gasto, com ingestão mínima de 1.500 kcal (referência masculina) ou 1.200 kcal. A tela Hoje mostra quanto falta para a meta.
+
+O gasto é estimado com kcal = MET × peso (kg) × tempo (h), em que o tempo de cada exercício é séries × (execução + descanso). Os METs de musculação e circuito vêm do [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). O peso vem do Perfil ou do último registro; sem ele, o app usa 70 kg. Os valores aparecem nos planos, nas rotinas, no modo treino e no histórico.
+
+Atividades avulsas (caminhada, corrida, bicicleta, elíptico) são registradas em Hoje com a duração; as kcal são calculadas pelo MET e pelo peso no momento do registro e ficam em `activities`. Com a opção "Somar treinos e atividades registrados ao gasto do dia" ligada (padrão), o gasto do dia é Mifflin–St Jeor × 1,2 + séries registradas + atividades. Desligada, vale o fator de atividade do Perfil e os registros não entram no saldo.
+
+A meta de ingestão tem dois modos. Fixa (padrão): gasto médio pelo fator de atividade − déficit, igual todos os dias; o exercício registrado aumenta o déficit. Flexível: gasto sedentário − déficit + 50% do exercício registrado no dia, nunca abaixo do mínimo. A regra fica em `fitness.dayGoal`.
+
 ## Limites
 
 O catálogo funciona localmente. Descrições são interpretadas por regras e revisadas antes de salvar. Refeições preservam seus valores quando receitas são editadas. Demonstração e registros pessoais ficam separados.

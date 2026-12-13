@@ -20,6 +20,35 @@ assert.ok(runInNewContext(catalog + `
   exercises.every(e=>anatomy.groups(e)[0].length && !anatomy.keywords(e).includes("undefined"))
 `, {}, {timeout:2000}), 'Revise os exercícios e o mapa muscular.');
 
+const plans = runInNewContext(catalog + '\n' + await read('planos.js') + `
+  const ids = new Set(exercises.map(e=>e.id));
+  const items = Object.values(fitness.days).flatMap(d=>d.items);
+  const kcal = id => Math.round(fitness.weekKcal(fitness.plans.find(p=>p.id===id),70));
+  ({
+    exercises: items.every(i=>ids.has(i.exercise)),
+    weeks: fitness.plans.every(p=>p.week.length===7 && fitness.schedule(p).some(s=>s.day)),
+    supino: Math.round(fitness.itemKcal({exercise:'supino',sets:4,rest:90},70)),
+    pairs: fitness.planFor(['forca','hipertrofia']).id + ',' + fitness.planFor(['emagrecimento','hipertrofia']).id,
+    week: kcal('forca'),
+    abdominal: fitness.planFor(['abdominal']).id + ',' + fitness.planFor(['abdominal','hipertrofia']).id,
+    goal: JSON.stringify(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'})),
+    fixed: fitness.dayGoal(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'}),'fixa',1935,400).kcal,
+    flex: fitness.dayGoal(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'}),'flex',1935,400).kcal,
+    rest: fitness.dayGoal(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'}),'flex',1935,0).kcal,
+    walk: Math.round(fitness.activityKcal('caminhada-rapida',30,70)),
+    fast: JSON.stringify(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:2,equation:'m'}))
+  })
+`, {}, {timeout:2000});
+assert.ok(plans.exercises && plans.weeks, 'Revise os planos por objetivo.');
+assert.equal(plans.supino, 61);
+assert.equal(plans.pairs, 'powerbuilding,recomposicao');
+assert.equal(plans.abdominal, 'abdominal,recomposicao');
+assert.deepEqual(JSON.parse(plans.goal), {tdee:2500,kcal:1950,deficit:550,loss:5,weeks:10,weekly:0.5,limited:false,floor:1500});
+assert.deepEqual(JSON.parse(plans.fast), {tdee:2500,kcal:1875,deficit:625,loss:5,weeks:9,weekly:625*7/7700,limited:true,floor:1500});
+assert.equal(plans.walk, 151);
+assert.deepEqual([plans.fixed, plans.flex, plans.rest], [1950, 1585, 1500]);
+assert.ok(plans.week > 1000 && plans.week < 1040, 'Revise o gasto semanal do plano de força.');
+
 await import('./build.mjs');
 const {default: worker} = await import('../dist/server/index.js');
 const get = path => worker.fetch(new Request(new URL(path,'https://pulso.test')), {});

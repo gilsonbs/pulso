@@ -142,6 +142,7 @@ input[type=checkbox]{width:19px;min-height:19px;accent-color:var(--green)}
 textarea{resize:vertical;min-height:82px}
 .empty{padding:17px;background:#f5f8f3;border-radius:12px;color:var(--muted);line-height:1.5}
 .edit-item{border:1px solid var(--line);border-radius:13px;padding:10px;display:grid;gap:8px}
+.plans>*{min-width:0}.plan-day{display:block;min-width:0}.plan-day summary{cursor:pointer}.plan-day .table-scroll{margin-top:8px;max-width:100%}
 .edit-item .fields{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .meal-item .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 .error{color:#a33c32;font-size:13px;line-height:1.4}.notice{background:#f6f4e9;color:#64502a;border-radius:10px;padding:9px 11px;font-size:13px}

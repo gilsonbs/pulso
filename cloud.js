@@ -37,7 +37,7 @@ function mergeRecords(base,local,remote) {
   }
   const merged={};
   for (const field of ['profile','plan','active']) merged[field]=mergeValue(base[field],local[field],remote[field],field);
-  for (const field of ['routines','sessions','meals','products','recipes','weights','estimates']) {
+  for (const field of ['routines','sessions','meals','products','recipes','weights','estimates','activities']) {
     const itemKey=item=>item.id||item.date;
     const maps=[base,local,remote].map(data=>new Map((data[field]||[]).map(item=>[itemKey(item),item])));
     const ids=new Set(maps.flatMap(map=>[...map.keys()]));
