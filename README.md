@@ -32,7 +32,9 @@ No Perfil, o peso desejado e o prazo geram uma meta diária de calorias: gasto e
 
 O gasto é estimado com kcal = MET × peso (kg) × tempo (h), em que o tempo de cada exercício é séries × (execução + descanso). Os METs de musculação e circuito vêm do [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). O peso vem do Perfil ou do último registro; sem ele, o app usa 70 kg. Os valores aparecem nos planos, nas rotinas, no modo treino e no histórico.
 
-Atividades avulsas (caminhada, corrida, bicicleta, elíptico) são registradas em Hoje com a duração; as kcal são calculadas pelo MET e pelo peso no momento do registro e ficam em `activities`. Com a opção "Somar treinos e atividades registrados ao gasto do dia" ligada (padrão), o gasto do dia é Mifflin–St Jeor × 1,2 + séries registradas + atividades, e a meta de ingestão é esse gasto menos o déficit. Desligada, vale o fator de atividade do Perfil e os registros não entram no saldo.
+Atividades avulsas (caminhada, corrida, bicicleta, elíptico) são registradas em Hoje com a duração; as kcal são calculadas pelo MET e pelo peso no momento do registro e ficam em `activities`. Com a opção "Somar treinos e atividades registrados ao gasto do dia" ligada (padrão), o gasto do dia é Mifflin–St Jeor × 1,2 + séries registradas + atividades. Desligada, vale o fator de atividade do Perfil e os registros não entram no saldo.
+
+A meta de ingestão tem dois modos. Fixa (padrão): gasto médio pelo fator de atividade − déficit, igual todos os dias; o exercício registrado aumenta o déficit. Flexível: gasto sedentário − déficit + 50% do exercício registrado no dia, nunca abaixo do mínimo. A regra fica em `fitness.dayGoal`.
 
 ## Limites
 

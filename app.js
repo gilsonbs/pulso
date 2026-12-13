@@ -21,7 +21,7 @@ const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+M
 const clone = value => structuredClone(value);
 const total = items => items.reduce((sum,item) => sum+item.energy,0);
 const exerciseBy = id => exercises.find(e => e.id === id);
-const defaultProfile = {name:'',identity:'',goal:'',experience:'',frequency:'',gear:[],estimate:false,equation:'',age:'',height:'',weight:'',activity:'',target:'',weeks:'',track:true};
+const defaultProfile = {name:'',identity:'',goal:'',experience:'',frequency:'',gear:[],estimate:false,equation:'',age:'',height:'',weight:'',activity:'',target:'',weeks:'',track:true,goalMode:'fixa'};
 const fresh = () => ({profile:clone(defaultProfile),routines:[],plan:'',sessions:[],active:null,meals:[],products:[],recipes:[],weights:[],complete:{},estimates:[],activities:[]});
 function demoData() {
   const data = fresh();
@@ -56,7 +56,7 @@ function goalSummary(g) {
   if (!g.deficit) return '<p class="small">Com o gasto estimado atual, não há margem para déficit acima da ingestão mínima. Converse com um nutricionista antes de reduzir as calorias.</p>';
   return '<div class="balance-strip"><div><strong style="font-size:13px">Meta diária de calorias</strong><p class="small">Gasto '+fmt(Math.round(g.tdee))+' − déficit '+fmt(Math.round(g.deficit))+' kcal · cerca de '+fmt(g.weekly,2)+' kg por semana</p></div><strong>'+fmt(Math.round(g.kcal))+' kcal</strong></div>'+
     '<p class="small">Perder '+fmt(g.loss,1)+' kg leva cerca de '+g.weeks+' '+(g.weeks===1?'semana':'semanas')+'.'+(g.limited?' O prazo pedido exigiria um déficit maior que o seguro, então a meta foi limitada a 1% do peso por semana, 25% do gasto e ingestão mínima de '+(db().profile.equation==='m'?'1.500':'1.200')+' kcal.':'')+
-    ' A estimativa usa 7.700 kcal por kg e muda conforme o corpo se adapta. Para gestantes, menores de idade ou quem tem alguma condição de saúde, a meta deve vir de um profissional.</p>';
+    (db().profile.goalMode==='flex'?' Na meta flexível, o valor de cada dia aparece em Hoje e muda com o exercício registrado.':'')+' A estimativa usa 7.700 kcal por kg e muda conforme o corpo se adapta. Para gestantes, menores de idade ou quem tem alguma condição de saúde, a meta deve vir de um profissional.</p>';
 }
 function bodyWeight() {
   const d = db();
@@ -181,8 +181,8 @@ function movedOn(day) {
 }
 function dayTarget(d) {
   const g = calorieGoal();
-  if (!g || !g.deficit) return null;
-  return {g, kcal:tracking() && d.expense!=null ? Math.max(g.floor, d.expense-g.deficit) : g.kcal};
+  const t = fitness.dayGoal(g, db().profile.goalMode, d.base, d.moved?.total || 0);
+  return t && {...t, g};
 }
 function activityEditor(day) {
   const draft = {date:day && day<=today() ? day : today(), type:'caminhada-rapida', minutes:30};
@@ -192,7 +192,7 @@ function activityEditor(day) {
     field('Atividade',select('type',fitness.activities.map(a=>[a.id,a.name]),draft.type))+
     field('Duração (min)',numInput('minutes',draft.minutes,1,600,1))+
     '<div class="balance-strip"><div><strong style="font-size:13px">Gasto estimado</strong><p class="small">'+esc(weightNote(bodyWeight()))+'</p></div><strong id="activity-kcal">'+preview()+'</strong></div>'+
-    '<p class="small">'+(tracking()?'Soma ao gasto do dia e à meta de ingestão.':'Para somar ao gasto do dia, ative essa opção no Perfil.')+'</p>',
+    '<p class="small">'+(!tracking()?'Para somar ao gasto do dia, ative essa opção no Perfil.':db().profile.goalMode==='flex'?'Soma ao gasto do dia, e metade entra na meta de ingestão.':'Soma ao gasto do dia. A meta de ingestão continua fixa, e o exercício aumenta o déficit.')+'</p>',
     'Salvar atividade',values=>{
       const date=values.get('date'), type=values.get('type'), minutes=+values.get('minutes');
       if(!date || date>today() || !(minutes>0)) return error('Informe a data e a duração.');
@@ -221,7 +221,7 @@ function energyCard(d,shortcut=false) {
     '<div class="balance-strip"><div><strong style="font-size:13px">Saldo do dia</strong><p class="small">'+(d.expense==null?'Estimativa disponível no Perfil':d.intake==null?'Aguardando refeições':d.complete?'Ingestão − gasto':'Parcial · ingestão − gasto')+'</p></div><strong>'+signed(d.balance)+(d.balance==null?'':' kcal')+'</strong></div>'+
     (()=>{const t=dayTarget(d);if(!t)return '';
       const left=t.kcal-(d.intake||0);
-      return '<div class="balance-strip"><div><strong style="font-size:13px">Meta de ingestão</strong><p class="small">'+fmt(Math.round(t.kcal))+' kcal · déficit de '+fmt(Math.round(t.g.deficit))+' kcal para perder '+fmt(t.g.weekly,2)+' kg por semana</p></div><strong>'+(left>=0?'Restam '+fmt(Math.round(left)):'Acima '+fmt(Math.round(-left)))+' kcal</strong></div>';})()+
+      return '<div class="balance-strip"><div><strong style="font-size:13px">Meta de ingestão</strong><p class="small">'+fmt(Math.round(t.kcal))+' kcal · '+(t.mode==='flex'?'flexível, com '+fmt(Math.round(t.extra))+' kcal de exercício':'meta fixa')+' · '+fmt(t.g.weekly,2)+' kg por semana</p></div><strong>'+(left>=0?'Restam '+fmt(Math.round(left)):'Acima '+fmt(Math.round(-left)))+' kcal</strong></div>';})()+
     (d.moved?.list.length?'<div class="list">'+d.moved.list.map(a=>'<div class="list-entry"><div><strong>'+esc(fitness.activities.find(x=>x.id===a.type)?.name||'Atividade')+'</strong><p class="small">'+fmt(a.minutes)+' min · '+kcalText(a.kcal)+'</p></div>'+ibtn('close','Remover atividade','activity-remove',a.id)+'</div>').join('')+'</div>':'')+
     '<div class="row">'+btn('Registrar atividade','activity-new',{type:'soft',symbol:'plus',id:d.day})+'</div>'+
     (shortcut?btn('Registrar refeição','meal-new',{type:'alt',symbol:'plus'}):'<p class="small">'+(tracking()?'Gasto de repouso pela equação de Mifflin–St Jeor × 1,2 (sedentário), somado aos treinos e atividades registrados no dia.':'Gasto de repouso pela equação de Mifflin–St Jeor × fator de atividade. O fator já inclui a atividade física.')+' <a href="'+MIFFLIN+'" target="_blank" rel="noopener">Ver equação</a></p>')+'</section>';
@@ -727,10 +727,12 @@ function profilePage() {
     field('Idade (anos)',numInput('age',p.age,19,78,1))+field('Altura (cm)',numInput('height',p.height,100,250))+field('Peso (kg)',numInput('weight',p.weight,25,500))+
     field('Atividade diária',select('activity',activityOptions,p.activity,'Selecione'))+'</div>'+
     '<label class="line"><input type="checkbox" name="track" '+(p.track!==false?'checked':'')+'> Somar treinos e atividades registrados ao gasto do dia</label>'+
-    '<p class="small">Ligado, o gasto do dia usa o fator sedentário (1,2) e soma o que você registrar; o fator de atividade acima fica de lado. Desligado, o fator de atividade já cobre os exercícios.</p>'+
+    '<p class="small">Ligado, o gasto do dia usa o fator sedentário (1,2) e soma o que você registrar. O fator de atividade continua definindo a meta fixa. Desligado, o fator de atividade já cobre os exercícios.</p>'+
     '<h3>Meta de peso</h3><p class="small">Opcional. Informe o peso que quer alcançar e em quantas semanas para calcular a meta diária de calorias.</p><div class="fields">'+
     field('Peso desejado (kg)',input('target',p.target,'type="number" inputmode="decimal" min="25" max="500" step="any"'))+
-    field('Prazo (semanas)',input('weeks',p.weeks,'type="number" inputmode="numeric" min="1" max="104" step="1"'))+'</div>'+
+    field('Prazo (semanas)',input('weeks',p.weeks,'type="number" inputmode="numeric" min="1" max="104" step="1"'))+
+    field('Tipo de meta',select('goalMode',[['fixa','Fixa (recomendada)'],['flex','Flexível (+50% do exercício)']],p.goalMode||'fixa'))+'</div>'+
+    '<p class="small">Fixa: o mesmo número todos os dias, e o exercício vira déficit extra. Flexível: parte do gasto sedentário e sobe com metade do que você registrar no dia. A flexível exige somar treinos e atividades ao gasto.</p>'+
     (p.estimate?goalSummary(calorieGoal(p)):'')+
     '<p class="small">Mifflin–St Jeor × fator de atividade. A atividade física já faz parte do gasto total. <a href="'+MIFFLIN+'" target="_blank" rel="noopener">Referência da equação</a></p></div>'+
     '<p class="error" id="profile-error" aria-live="polite"></p><div><button type="submit" class="btn">'+icon('check')+'Salvar perfil</button></div></form></section>'+
@@ -750,7 +752,7 @@ function toggleEstimate(form) {
 }
 function profileSave(form) {
   const values=new FormData(form), p={...db().profile};
-  ['name','identity','goal','experience','frequency','equation','age','height','weight','activity','target','weeks'].forEach(field=>{
+  ['name','identity','goal','experience','frequency','equation','age','height','weight','activity','target','weeks','goalMode'].forEach(field=>{
     if(values.has(field)) p[field]=values.get(field).trim();
   });
   p.gear=values.getAll('gear');p.estimate=values.has('estimate');

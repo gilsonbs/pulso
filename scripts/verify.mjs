@@ -32,6 +32,9 @@ const plans = runInNewContext(catalog + '\n' + await read('planos.js') + `
     week: kcal('forca'),
     abdominal: fitness.planFor(['abdominal']).id + ',' + fitness.planFor(['abdominal','hipertrofia']).id,
     goal: JSON.stringify(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'})),
+    fixed: fitness.dayGoal(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'}),'fixa',1935,400).kcal,
+    flex: fitness.dayGoal(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'}),'flex',1935,400).kcal,
+    rest: fitness.dayGoal(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:10,equation:'m'}),'flex',1935,0).kcal,
     walk: Math.round(fitness.activityKcal('caminhada-rapida',30,70)),
     fast: JSON.stringify(fitness.calorieGoal({tdee:2500,weight:80,target:75,weeks:2,equation:'m'}))
   })
@@ -43,6 +46,7 @@ assert.equal(plans.abdominal, 'abdominal,recomposicao');
 assert.deepEqual(JSON.parse(plans.goal), {tdee:2500,kcal:1950,deficit:550,loss:5,weeks:10,weekly:0.5,limited:false,floor:1500});
 assert.deepEqual(JSON.parse(plans.fast), {tdee:2500,kcal:1875,deficit:625,loss:5,weeks:9,weekly:625*7/7700,limited:true,floor:1500});
 assert.equal(plans.walk, 151);
+assert.deepEqual([plans.fixed, plans.flex, plans.rest], [1950, 1585, 1500]);
 assert.ok(plans.week > 1000 && plans.week < 1040, 'Revise o gasto semanal do plano de força.');
 
 await import('./build.mjs');

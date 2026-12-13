@@ -202,6 +202,15 @@ const fitness = (() => {
     return {tdee, kcal, deficit, loss, weeks:Math.ceil(loss * KCAL_PER_KG / (deficit * 7)), weekly:deficit * 7 / KCAL_PER_KG, limited:deficit < wanted - 1, floor};
   }
 
-  return {REFERENCE_WEIGHT, calorieGoal, activities, activityKcal, COMPENDIUM, goals, plans, days, sessions, planFor, schedule, weekKcal, routinesFrom,
+  // Meta do dia. Fixa: gasto médio (com o fator de atividade) − déficit, igual todos os dias.
+  // Flexível: gasto sedentário − déficit + metade do exercício registrado, nunca abaixo do mínimo.
+  function dayGoal(goal, mode, base, exercise) {
+    if (!goal || !goal.deficit) return null;
+    if (mode !== 'flex' || base == null) return {kcal:goal.kcal, mode:'fixa', extra:0};
+    const extra = exercise / 2;
+    return {kcal:Math.max(goal.floor, base - goal.deficit + extra), mode:'flex', extra};
+  }
+
+  return {REFERENCE_WEIGHT, calorieGoal, dayGoal, activities, activityKcal, COMPENDIUM, goals, plans, days, sessions, planFor, schedule, weekKcal, routinesFrom,
     metFor, metLabel, minutes, itemKcal, cardioKcal, routineKcal, routineMinutes, sessionKcal};
 })();
