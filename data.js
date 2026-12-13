@@ -1,19 +1,3 @@
-const exercises = [
-  ['supino','Supino reto','Peito','Barra','press','Apoie os pés no chão. Desça a barra até perto do peito e empurre com controle.'],
-  ['inclinado','Supino inclinado','Peito','Halteres','press','Mantenha as escápulas apoiadas. Desça os halteres até a linha do peito e empurre.'],
-  ['remada','Remada curvada','Costas','Barra','row','Incline o tronco com a coluna neutra. Puxe a barra em direção ao abdômen.'],
-  ['puxada','Puxada frontal','Costas','Polia','pull','Puxe a barra até a parte alta do peito e volte sem balançar o tronco.'],
-  ['ombro','Desenvolvimento','Ombros','Halteres','overhead','Parta com os halteres na altura dos ombros. Estenda os braços sem arquear as costas.'],
-  ['lateral','Elevação lateral','Ombros','Halteres','raise','Com cotovelos levemente flexionados, eleve as mãos até a altura dos ombros.'],
-  ['rosca','Rosca direta','Braços','Halteres','curl','Mantenha os cotovelos junto ao tronco. Suba os halteres sem impulsionar o corpo.'],
-  ['triceps','Tríceps na polia','Braços','Polia','triceps','Prenda os cotovelos ao lado do tronco e estenda os braços para baixo.'],
-  ['agacha','Agachamento','Pernas','Barra','squat','Flexione os quadris e joelhos com os pés firmes. Suba empurrando o chão.'],
-  ['livre','Agachamento livre','Pernas','Peso corporal','squat','Leve os quadris para trás enquanto dobra os joelhos. Volte mantendo os pés firmes.'],
-  ['terra','Levantamento terra romeno','Pernas','Halteres','hinge','Leve os quadris para trás com os joelhos levemente dobrados. Mantenha os halteres perto das pernas.'],
-  ['flexao','Flexão de braços','Peito','Peso corporal','pushup','Forme uma linha da cabeça aos calcanhares. Desça o peito e volte com controle.'],
-  ['abdominal','Abdominal curto','Core','Peso corporal','crunch','Flexione o tronco aproximando as costelas da pelve. Desça sem puxar o pescoço.'],
-].map(([id,name,group,gear,move,tip]) => ({id,name,group,gear,move,tip}));
-
 const templates = [
   ['upper','Treino A · Superiores','Peito, costas e braços',[['supino',3,10,30,75],['remada',3,10,25,75],['ombro',3,10,8,60],['lateral',3,12,5,45],['triceps',3,12,15,45]]],
   ['lower','Treino B · Inferiores','Pernas e core',[['agacha',3,10,30,90],['terra',3,10,12,75],['livre',3,12,0,60],['abdominal',3,15,0,45]]],

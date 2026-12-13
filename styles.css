@@ -1,6 +1,33 @@
 :root{color-scheme:light;--bg:#f5f6f2;--paper:#fff;--ink:#19261e;--muted:#5d6b60;--line:#e2e8df;--green:#245b3c;--dark:#142e21;--pale:#edf4e9;--lime:#dcfa9e;--radius:21px;--shadow:0 2px 3px #1d352207;font-family:"DM Sans",system-ui,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+#exercise-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px}
+.exercise-tile{display:grid;grid-template-columns:88px minmax(0,1fr) 28px;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:15px;padding:8px 12px 8px 8px;min-height:92px;text-align:left;color:var(--ink)}
+.exercise-tile:hover{background:#f7faf5;border-color:#9dbb9b}
+.exercise-tile strong{display:block;line-height:1.22;font-size:16px;letter-spacing:-.02em}
+.exercise-tile small{display:block;font-size:13px;margin-top:5px;color:var(--muted)}
+.exercise-tile>.icon{width:28px;height:28px;border-radius:50%;background:var(--pale);padding:5px;color:var(--green)}
+.studio{background:radial-gradient(ellipse at 49% 38%,#f2f7e9 0%,#d4e2d8 100%);overflow:hidden;border-radius:11px}
+.exercise-tile canvas{width:100%;height:auto}
+.movement{border:1px solid #d3e3d7;border-radius:18px;overflow:hidden;min-width:0;background:white}
+.movement .studio{border-radius:0}
+.movement canvas{display:block;width:min(100%,540px);margin:auto;height:auto}
+.movement-phase{background:#e9f1e5;color:#264e37;font-weight:700;font-size:14px;min-height:36px;text-align:center;padding:8px}
+.motion-tools{display:flex;align-items:center;gap:8px;padding:9px}
+.motion-tools button{border:0;min-height:44px;min-width:44px;padding-inline:10px;background:var(--pale);border-radius:11px;color:var(--green);font-size:14px;font-weight:700}
+.motion-tools button[aria-pressed=true],.motion-tools button:first-child{background:var(--dark);color:var(--lime)}
+.motion-tools input{flex:1;min-width:28px;width:0;padding:0;cursor:pointer;accent-color:var(--green)}
+.workout,.workout .stack,#dialog-body{min-width:0;grid-template-columns:minmax(0,1fr)}
+.workout .page-head h1{overflow-wrap:anywhere;font-size:clamp(27px,5vw,40px)}
+.workout .page-head .btn{flex:none}
+@media(max-width:480px){
+  .workout .page-head{align-items:center;gap:9px}
+  .workout .card.stack{padding:13px;gap:12px}
+  .workout .title-row{flex-wrap:wrap}
+  .workout .balance-strip{flex-wrap:wrap}
+  .exercise-tile{grid-template-columns:78px minmax(0,1fr) 28px;gap:9px}
+  .motion-tools{gap:5px;padding:6px}
+}
 .food-result{flex-wrap:nowrap!important;gap:8px;padding:10px}
 .food-result .btn{flex:none;padding:10px;font-size:14px}
 .meal-item,.dialog-body,.dialog-body>*,.food-result,.meal-item>*{min-width:0}
@@ -109,8 +136,7 @@ dialog::backdrop{background:#10271d80;backdrop-filter:blur(3px)}
 .dialog-head{position:sticky;top:0;z-index:1;background:white;border-bottom:1px solid var(--line);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .dialog-body{padding:16px 18px;display:grid;gap:13px}.dialog-actions{position:sticky;bottom:0;border-top:1px solid var(--line);background:white;padding:10px 18px;justify-content:flex-end;z-index:1}
 #toast{position:fixed;z-index:6;bottom:80px;left:50%;transform:translateX(-50%);background:var(--dark);color:white;border-radius:10px;padding:10px 15px;box-shadow:0 5px 18px #142e2140;max-width:calc(100% - 26px);width:max-content}#toast:empty{display:none}
-.workout{max-width:820px;margin:auto}.animation{display:grid;place-items:center;position:relative;border-radius:15px;background:radial-gradient(ellipse at center,#f5faef,#e8f0e4);overflow:hidden;min-height:195px}.animation canvas{width:min(100%,420px);height:auto}.animation .icon-btn{position:absolute;bottom:9px;right:9px}
-.progress-label{font-size:13px;color:var(--green);font-weight:700}
+.workout{max-width:820px;margin:auto}.progress-label{font-size:13px;color:var(--green);font-weight:700}
 .timer{font-variant-numeric:tabular-nums;font-weight:800;font-size:22px;min-width:52px}
 .history-select{max-width:320px}.table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}th,td{padding:9px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
 @media(max-width:900px){.shell,.top-inner{width:calc(100% - 42px)}.grid{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:12px}.hero{padding:22px}.card{padding:16px}.number{font-size:24px}}

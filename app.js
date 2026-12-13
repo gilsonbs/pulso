@@ -61,8 +61,10 @@ function save() {
   if (typeof cloudChanged === 'function') cloudChanged();
 }
 let page = 'today', trainingTab = 'routines', foodTab = 'diary', selectedDay = today(), weekEnd = today(), group = '', gear = '', evolution = '';
-let toastTimer, animationFrame, restInterval, modalAction, modalInput;
-let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let toastTimer, restInterval, modalAction, modalInput;
+let stopWorkout, stopPreview;
+let workoutView={};
+let exerciseQuery='';
 const dialog = $('#dialog');
 function toast(message) {
   $('#toast').textContent = message;
@@ -113,7 +115,8 @@ const dateInput = (name,value) => input(name,value,'type="date" max="'+today()+'
 const tab = (label,action,id,active) => '<button type="button" data-action="'+action+'" data-id="'+id+'" aria-pressed="'+(id===active)+'">'+label+'</button>';
 
 function render() {
-  cancelAnimationFrame(animationFrame);
+  stopWorkout?.();
+  observePosters.disconnect();
   clearInterval(restInterval);
   const demo = state.mode === 'demo';
   $('#header').innerHTML = '<div class="top-inner"><button type="button" class="brand" data-action="today" aria-label="Pulso, início"><span class="mark">'+icon('pulse')+'</span>Pulso</button><div class="tools">'+
@@ -124,6 +127,7 @@ function render() {
   $('#footer').innerHTML = icon('lock')+(demo?'Dados de demonstração separados dos seus registros.':'Seus dados ficam salvos neste navegador.');
   $('#main').innerHTML = ( {today:todayPage,training:trainingPage,nutrition:nutritionPage,profile:profilePage,workout:workoutPage}[page] || todayPage)();
   if (page === 'workout' && db().active) startMotion();
+  if ($('#exercise-list')) refreshExercises();
   const profile=$('#profile-form');
   if(profile) toggleEstimate(profile);
   if (typeof cloudPaint === 'function') cloudPaint();
@@ -186,9 +190,54 @@ function todayPage() {
     shortcut('chart','Minha evolução','Histórico de cargas e peso','progress','cream')+'</section></div>';
 }
 
-function renderExercise(e,action='exercise-info') {
-  return '<article class="list-entry"><div class="line">'+tile('dumbbell')+'<div><h3>'+e.name+'</h3><p class="small">'+e.group+' · '+e.gear+'</p></div></div>'+
-    btn(action==='exercise-info'?'Ver exercício':'Adicionar',action,{id:e.id,type:'soft',symbol:action==='exercise-info'?'right':'plus'})+'</article>';
+function movementPanel(e) {
+  return '<section class="movement" aria-label="Execução de '+esc(e.name)+'">'+
+    '<div class="studio"><canvas width="900" height="550" role="img" aria-label="'+esc(e.name)+' em movimento"></canvas></div>'+
+    '<div class="movement-phase"></div>'+
+    '<div class="motion-tools">'+
+    '<button type="button" data-control="pause"></button>'+
+    '<input type="range" min="0" max="1000" value="0" aria-label="Posição na repetição">'+
+    '<button type="button" data-control="speed" aria-label="Câmera lenta" aria-pressed="false">1×</button>'+
+    '<button type="button" data-control="angle" aria-pressed="false">Ângulo</button></div></section>';
+}
+const observePosters=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    if(!entry.isIntersecting) continue;
+    const canvas=entry.target;
+    movement.still(canvas,exerciseBy(canvas.dataset.poster));
+    observePosters.unobserve(canvas);
+  }
+},{rootMargin:'220px'});
+const exerciseIndex = new Map(exercises.map(e=>[e.id,norm([e.name,e.group,e.gear,e.aliases].join(' ')).replace(/-/g,' ')]));
+function searchExercises(query) {
+  const terms=norm(query).replace(/-/g,' ').split(/\s+/);
+  return exercises.filter(e=>terms.every(term=>exerciseIndex.get(e.id).includes(term)));
+}
+function refreshExercises() {
+  const matches=searchExercises(exerciseQuery).filter(e=>(!group||group===e.group)&&(!gear||gear===e.gear));
+  observePosters.disconnect();
+  $('#exercise-count').textContent=matches.length===1?'1 exercício':matches.length+' exercícios';
+  $('#exercise-list').innerHTML=matches.length?matches.map(e=>
+    '<button type="button" class="exercise-tile" data-action="exercise-info" data-id="'+e.id+'">'+
+    '<canvas class="studio" width="230" height="180" data-poster="'+e.id+'" aria-hidden="true"></canvas>'+
+    '<span><strong>'+esc(e.name)+'</strong><small>'+e.group+' · '+e.gear+'</small></span>'+icon('play')+'</button>').join(''):
+    empty('Nenhum exercício encontrado. Tente outro nome ou limpe os filtros.');
+  $$('[data-poster]').forEach(canvas=>observePosters.observe(canvas));
+}
+function libraryPanel(groups,gears) {
+  return '<section class="card stack"><div class="title-row"><h2>Biblioteca de exercícios</h2>'+
+    btn('Limpar','exercise-clear',{type:'link',attrs:'aria-label="Limpar filtros"'})+'</div>'+
+    input('exercise-search',exerciseQuery,'type="search" aria-label="Buscar exercício" placeholder="Buscar exercício ou músculo"')+
+    '<div class="filters">'+field('Grupo muscular',select('filter-group',groups,group,'Todos os grupos'))+
+    field('Equipamento',select('filter-gear',gears,gear,'Todos'))+'</div>'+
+    '<span id="exercise-count" role="status" class="small"></span><div id="exercise-list"></div></section>';
+}
+function previewExercise(id) {
+  const e=exerciseBy(id);
+  openDialog(e.name,'<p class="small">'+e.group+' · '+e.gear+'</p>'+movementPanel(e)+
+    '<h3>Como executar</h3><p>'+esc(e.tip)+'</p>'+
+    btn('Criar rotina com este exercício','routine-from-exercise',{id:e.id,symbol:'plus'}));
+  stopPreview=movement.player($('.movement',dialog),e);
 }
 function routineCard(r,example) {
   const planned = db().plan===r.id;
@@ -201,15 +250,15 @@ function routineCard(r,example) {
 function trainingPage() {
   const d = db();
   const groups = [...new Set(exercises.map(e=>e.group))], gears = [...new Set(exercises.map(e=>e.gear))];
-  const matches = exercises.filter(e=>(!group||group===e.group)&&(!gear||gear===e.gear));
   return section('Treinos','Planeje suas rotinas e acompanhe cada série.',btn('Nova rotina','routine-new',{symbol:'plus'}))+
     '<div class="tabs" aria-label="Seções de treinos">'+tab('Rotinas','training-tab','routines',trainingTab)+tab('Biblioteca','training-tab','library',trainingTab)+'</div>'+
-    (trainingTab==='library'?'<section class="card stack"><h2>Biblioteca de exercícios</h2><div class="filters">'+field('Grupo muscular',select('filter-group',groups,group,'Todos os grupos'))+field('Equipamento',select('filter-gear',gears,gear,'Todos os equipamentos'))+'</div><div class="list">'+(matches.length?matches.map(e=>renderExercise(e)).join(''):empty('Nenhum exercício com esses filtros.'))+'</div></section>':
+    (trainingTab==='library'?libraryPanel(groups,gears):
       (d.active?'<div class="card title-row"><div><h3>Sessão em andamento</h3><p class="small">'+esc(d.active.name)+'</p></div>'+btn('Retomar treino','resume',{symbol:'play'})+'</div>':'')+
       '<h2 class="section-title">Minhas rotinas</h2>'+(d.routines.length?'<div class="routine-grid">'+d.routines.map(r=>routineCard(r,false)).join('')+'</div>':empty('Você ainda não tem rotinas. Crie uma ou personalize um modelo abaixo.'))+
       '<h2 class="section-title">Rotinas de exemplo</h2><div class="routine-grid">'+templates.map(r=>routineCard(r,true)).join('')+'</div>');
 }
 function openDialog(title,html,label,submit,update) {
+  stopPreview?.();
   modalAction = submit;
   modalInput = update;
   dialog.innerHTML = '<form id="modal-form"><header class="dialog-head"><h2 id="dialog-title">'+esc(title)+'</h2>'+ibtn('close','Fechar','close')+'</header>'+
@@ -233,7 +282,8 @@ function routineFields() {
     (r.items.length?r.items.map((item,i)=>'<div class="edit-item"><div class="title-row"><h3>'+exerciseBy(item.exercise).name+'</h3>'+ibtn('close','Remover '+exerciseBy(item.exercise).name,'routine-remove',String(i))+'</div><div class="fields">'+
       field('Séries',numInput('sets-'+i,item.sets,1,20,1))+field('Repetições',numInput('reps-'+i,item.reps,1,100,1))+
       field('Carga (kg)',numInput('load-'+i,item.load,0,800))+field('Descanso (s)',numInput('rest-'+i,item.rest,0,900,1))+'</div></div>').join(''):empty('Adicione pelo menos um exercício.'))+
-    '<div class="line">'+select('exercise',exercises.map(e=>[e.id,e.name]),'','Escolha um exercício')+btn('Adicionar','routine-add',{type:'soft',symbol:'plus'})+'</div>'+
+    field('Buscar exercício',input('routine-search','','type="search" placeholder="Ex.: agachamento ou tríceps"'))+
+    '<div class="line">'+select('exercise',exercises.map(e=>[e.id,e.name+' · '+e.gear]),'','Escolha um exercício')+btn('Adicionar','routine-add',{type:'soft',symbol:'plus'})+'</div>'+
     '<label class="line"><input type="checkbox" name="planned" '+(r.planned?'checked':'')+'> Mostrar na tela Hoje</label>';
 }
 function keepRoutine() {
@@ -241,10 +291,11 @@ function keepRoutine() {
   routineDraft.name = values.get('name'); routineDraft.note = values.get('note'); routineDraft.planned = values.has('planned');
   routineDraft.items.forEach((item,i)=>['sets','reps','load','rest'].forEach(k=>item[k]=values.get(k+'-'+i)));
 }
-function editRoutine(id,kind) {
+function editRoutine(id,kind,firstExercise) {
   const source = kind==='template'?templates.find(r=>r.id===id):db().routines.find(r=>r.id===id);
   if (id && !source) return;
   routineDraft = source ? clone(source) : {name:'',note:'',items:[]};
+  if(firstExercise) routineDraft.items.push({exercise:firstExercise,sets:3,reps:10,load:0,rest:60});
   if (kind==='copy') routineDraft.name = (routineDraft.name.slice(0,62)+' (cópia)');
   if (kind!=='edit') routineDraft.id = uid();
   routineDraft.planned = db().plan===routineDraft.id || !db().plan;
@@ -258,6 +309,7 @@ function editRoutine(id,kind) {
     if (index<0) d.routines.push(r); else d.routines[index]=r;
     if (planned) d.plan=r.id;
     else if (d.plan===r.id) d.plan='';
+    trainingTab='routines';
     done('Rotina salva.');
   });
 }
@@ -288,8 +340,7 @@ function workoutPage() {
   const planned = s.items.reduce((sum,i)=>sum+i.sets,0), completed = s.items.reduce((sum,i)=>sum+i.logs.length,0);
   return '<div class="workout">'+section(e.name,s.name,btn('Sair e salvar','today',{type:'alt'}),'Exercício '+(s.index+1)+' de '+s.items.length)+
     '<section class="card stack"><div class="title-row"><span class="progress-label">'+completed+' de '+planned+' séries registradas</span><span class="chip">'+e.group+' · '+e.gear+'</span></div>'+
-    '<div class="track"><i style="width:'+completed/planned*100+'%"></i></div><div class="animation"><canvas width="420" height="218" aria-label="Demonstração simplificada de '+e.name+'" role="img"></canvas>'+
-      ibtn(paused?'play':'pause',paused?'Reproduzir animação':'Pausar animação','animation')+'</div>'+
+    '<div class="track"><i style="width:'+completed/planned*100+'%"></i></div>'+movementPanel(e)+
     '<p class="small">'+e.tip+'</p><div class="title-row"><h2>Séries</h2><span class="small">'+(previous==null?'Sem carga anterior':'Última sessão · '+fmt(previous,2)+' kg')+'</span></div>'+
     (item.logs.length?'<div class="list">'+item.logs.map((log,i)=>'<div class="list-entry"><div class="line">'+icon('check')+'<strong>Série '+(i+1)+'</strong></div><span class="small">'+log.reps+' rep · '+fmt(log.load,2)+' kg</span></div>').join('')+'</div>':'')+
     (item.logs.length<item.sets?'<form id="set-form" class="stack"><div class="fields">'+field('Carga (kg)',numInput('work-load',item.currentLoad,0,800))+field('Repetições',numInput('work-reps',item.currentReps,1,100,1))+'</div>'+
@@ -307,68 +358,14 @@ function currentRest() {
   node.textContent = String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
 }
 function startMotion() {
-  const s=db().active, canvas=$('canvas');
+  const s=db().active;
   const e=exerciseBy(s.items[s.index].exercise);
   currentRest();
   restInterval=setInterval(currentRest,250);
-  if (canvas) animate(canvas,e.move,e.gear);
-}
-function animate(canvas,move,equipment) {
-  const c=canvas.getContext('2d');
-  const line=(points,width,color)=>{
-    c.beginPath(); c.lineWidth=width; c.lineCap='round'; c.lineJoin='round'; c.strokeStyle=color;
-    points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y)); c.stroke();
-  };
-  const dot=(point,r,color)=>{c.beginPath();c.fillStyle=color;c.arc(...point,r,0,Math.PI*2);c.fill();};
-  function frame(time) {
-    c.clearRect(0,0,420,218);
-    const t=paused?.22:(1-Math.cos(time/540))/2;
-    const dark='#234e37', light='#65936e', accent='#83af80', floor='#b7cdb4';
-    line([[78,192],[342,192]],2,floor);
-    let hip=[204,125], shoulder=[204,75], head=[204,51], knee=[206,154], foot=[213,185], elbow=[224,100], hand=[226,120], backFoot=[190,185];
-    if (move==='squat') {
-      hip=[204-29*t,119+31*t]; shoulder=[203-6*t,69+31*t]; head=[206,45+34*t];
-      knee=[205+23*t,151+6*t]; elbow=[226-2*t,87+31*t]; hand=[217,69+31*t];
-    } else if (move==='hinge' || move==='row') {
-      const lean=move==='row'?.85:t;
-      hip=[204-24*lean,118+11*lean]; shoulder=[204+37*lean,68+40*lean]; head=[214+46*lean,49+47*lean];
-      knee=[210+8*lean,150]; elbow=move==='row'?[237-29*t,137-30*t]:[224+22*lean,99+35*lean];
-      hand=move==='row'?[239-17*t,157-27*t]:[222+23*lean,121+39*lean];
-    } else if (move==='press' || move==='crunch') {
-      hip=[178,146]; shoulder=[229-12*t,144-32*(move==='crunch'?t:0)]; head=[251-12*t,137-38*(move==='crunch'?t:0)];
-      knee=[153,157]; foot=[147,185]; backFoot=[160,185];
-      elbow=move==='press'?[225+15*t,128-30*t]:[220-10*t,120-29*t];
-      hand=move==='press'?[221+16*t,108-34*t]:[242-12*t,125-36*t];
-      line([[150,158],[270,158]],7,floor);line([[166,158],[166,190]],4,floor);line([[257,158],[257,190]],4,floor);
-    } else if (move==='pushup') {
-      hip=[186,143+15*t]; shoulder=[251-5*t,124+30*t]; head=[275-3*t,117+30*t];
-      knee=[151,164+7*t]; foot=[121,185]; backFoot=[129,185]; elbow=[253-23*t,151+19*t]; hand=[256,185];
-    } else if (move==='curl') {
-      elbow=[224,108]; hand=[224+18*Math.sin(Math.PI*t),131-49*t];
-    } else if (move==='overhead' || move==='pull') {
-      const lift=move==='pull'?1-t:t;
-      if (move==='pull') { hip=[204,132];knee=[226,142];foot=[235,186];line([[176,148],[223,148]],6,floor);line([[196,149],[196,191]],4,floor);line([[168,22],[259,22]],3,floor);line([[259,22],[259,190]],3,floor); }
-      elbow=[229-13*lift,90-39*lift]; hand=[232-16*lift,65-40*lift];
-      if(move==='pull') line([[206,22],hand],2,accent);
-    } else if (move==='raise') {
-      elbow=[221+21*t,103-18*t]; hand=[227+41*t,126-44*t];
-    } else if (move==='triceps') {
-      elbow=[219,105]; hand=[245-23*t,108+28*t];
-      line([[260,25],[260,191]],3,floor);line([[260,25],hand],2,accent);
-    }
-    line([hip,[knee[0]-11,knee[1]+1],backFoot],9,light);
-    line([hip,knee,foot,[foot[0]+11,foot[1]]],10,dark);
-    line([hip,shoulder],15,dark);
-    line([shoulder,elbow,hand],8,light);
-    if(equipment!=='Peso corporal') {
-      const w=equipment==='Barra'||equipment==='Polia'?21:11;
-      line([[hand[0]-w,hand[1]],[hand[0]+w,hand[1]]],4,dark);
-      if(equipment!=='Polia') [-1,1].forEach(x=>line([[hand[0]+x*w,hand[1]-6],[hand[0]+x*w,hand[1]+6]],5,accent));
-    }
-    dot(head,12,dark);
-    if (!paused) animationFrame=requestAnimationFrame(frame);
+  if(workoutView.session!==s.id || workoutView.index!==s.index) {
+    workoutView={session:s.id,index:s.index};
   }
-  if (paused) frame(0); else animationFrame=requestAnimationFrame(frame);
+  stopWorkout=movement.player($('#main .movement'),e,workoutView);
 }
 function finishSession() {
   const s=db().active;
@@ -697,10 +694,9 @@ const handlers = {
     $('.edit-item:last-of-type',dialog)?.scrollIntoView({block:'nearest'});
   },
   'routine-remove':id=>{keepRoutine();routineDraft.items.splice(+id,1);updateDialog(routineFields());},
-  'exercise-info':id=>{
-    const e=exerciseBy(id);
-    openDialog(e.name,'<p class="small">'+e.group+' · '+e.gear+'</p><p>'+e.tip+'</p>');
-  },
+  'exercise-info':previewExercise,
+  'exercise-clear':()=>{group='';gear='';exerciseQuery='';render();},
+  'routine-from-exercise':id=>editRoutine('','new',id),
   start:startSession,
   resume:()=>go('workout'),
   'exercise-prev':()=>moveExercise(-1),
@@ -710,15 +706,6 @@ const handlers = {
     const s=db().active;
     s.restUntil=Date.now()+s.items[s.index].rest*1000;
     save();currentRest();
-  },
-  animation:()=>{
-    paused=!paused;
-    cancelAnimationFrame(animationFrame);
-    const e=exerciseBy(db().active.items[db().active.index].exercise);
-    const control=$('[data-action=animation]');
-    const label=paused?'Reproduzir animação':'Pausar animação';
-    control.innerHTML=icon(paused?'play':'pause');control.setAttribute('aria-label',label);control.title=label;
-    animate($('canvas'),e.move,e.gear);
   },
   'meal-new':()=>dietEditor('meal'),
   'more-foods':()=>{
@@ -764,8 +751,8 @@ document.addEventListener('click',event=>{
 document.addEventListener('change',event=>{
   const node=event.target;
   if(dialog.contains(node)) return modalInput?.(node,event);
-  if(node.name==='filter-group'){group=node.value;render();}
-  if(node.name==='filter-gear'){gear=node.value;render();}
+  if(node.name==='filter-group'){group=node.value;refreshExercises();}
+  if(node.name==='filter-gear'){gear=node.value;refreshExercises();}
   if(node.name==='diary-date'&&node.value&&node.value<=today()){selectedDay=node.value;render();}
   if(node.name==='day-complete'){db().complete[selectedDay]=node.checked;save();render();}
   if(node.name==='evolution'){evolution=node.value;render();}
@@ -773,6 +760,13 @@ document.addEventListener('change',event=>{
 });
 document.addEventListener('input',event=>{
   const node=event.target;
+  if(node.name==='exercise-search') {exerciseQuery=node.value;refreshExercises();return;}
+  if(node.name==='routine-search') {
+    const matches=searchExercises(node.value);
+    const placeholder=matches.length===0?'Nenhum resultado':'Escolha um exercício';
+    $('[name=exercise]',dialog).outerHTML=select('exercise',matches.map(e=>[e.id,e.name+' · '+e.gear]),matches.length===1?matches[0].id:'',placeholder);
+    return;
+  }
   if(dialog.contains(node)) return modalInput?.(node,event);
   if(db().active && (node.name==='work-load'||node.name==='work-reps') && node.value!=='' && node.validity.valid) {
     const item=db().active.items[db().active.index];
@@ -793,5 +787,5 @@ document.addEventListener('submit',event=>{
     save();render();toast('Série registrada.');
   }
 });
-dialog.addEventListener('close',()=>{modalAction=null;modalInput=null;});
+dialog.addEventListener('close',()=>{stopPreview?.();modalAction=null;modalInput=null;});
 render();

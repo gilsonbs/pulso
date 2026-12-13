@@ -2,6 +2,7 @@ import { readFile, mkdir, writeFile, cp } from 'node:fs/promises';
 const assets = {};
 for (const [path, type] of Object.entries({
   '/':'text/html; charset=utf-8', '/app.js':'text/javascript; charset=utf-8',
+  '/exercicios.js':'text/javascript; charset=utf-8', '/movimento.js':'text/javascript; charset=utf-8',
   '/data.js':'text/javascript; charset=utf-8', '/cloud.js':'text/javascript; charset=utf-8',
   '/alimentos.js':'text/javascript; charset=utf-8', '/catalogo.js':'text/javascript; charset=utf-8',
   '/LICENSE-TACO.txt':'text/plain; charset=utf-8',
