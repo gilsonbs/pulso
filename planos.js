@@ -178,19 +178,30 @@ const fitness = (() => {
   // Meta de ingestão para perder peso. 7.700 kcal por kg de gordura, como no saldo semanal do app.
   // Limites: perda de até 1% do peso por semana, déficit de até 25% do gasto e ingestão mínima de 1.500 (ref. masculina) ou 1.200 kcal.
   const KCAL_PER_KG = 7700;
+  // Atividades avulsas (Compendium): caminhada 4,5–5,1 km/h 3,5; caminhada rápida 5,6 km/h 4,3; trote 7,0;
+  // corrida 9,7 km/h 9,8; bicicleta em ritmo próprio 6,8; elíptico moderado 5,0.
+  const activities = [
+    {id:'caminhada', name:'Caminhada leve (cerca de 5 km/h)', met:3.5},
+    {id:'caminhada-rapida', name:'Caminhada rápida (cerca de 5,6 km/h)', met:4.3},
+    {id:'trote', name:'Corrida leve (trote)', met:7},
+    {id:'corrida', name:'Corrida (cerca de 9,7 km/h)', met:9.8},
+    {id:'bike', name:'Bicicleta em ritmo próprio', met:6.8},
+    {id:'eliptico', name:'Elíptico, esforço moderado', met:5}
+  ];
+  const activityKcal = (id, minutes, weight) => kcal(activities.find(a => a.id === id)?.met || 0, weight, +minutes);
   function calorieGoal({tdee, weight, target, weeks, equation}) {
+    const floor = equation === 'm' ? 1500 : 1200;
     weight = +weight; target = +target; weeks = +weeks;
     if (!tdee || !(weight > 0) || !(target > 0) || !(weeks > 0)) return null;
     const loss = weight - target;
-    if (loss <= 0) return {tdee, kcal:tdee, deficit:0, loss:0, weeks:0, weekly:0, limited:false};
-    const floor = equation === 'm' ? 1500 : 1200;
+    if (loss <= 0) return {tdee, kcal:tdee, deficit:0, loss:0, weeks:0, weekly:0, limited:false, floor};
     const wanted = loss * KCAL_PER_KG / (weeks * 7);
     const deficit = Math.max(0, Math.min(wanted, weight * 0.01 * KCAL_PER_KG / 7, tdee * 0.25, tdee - floor));
-    if (!deficit) return {tdee, kcal:tdee, deficit:0, loss, weeks:null, weekly:0, limited:true};
+    if (!deficit) return {tdee, kcal:tdee, deficit:0, loss, weeks:null, weekly:0, limited:true, floor};
     const kcal = tdee - deficit;
-    return {tdee, kcal, deficit, loss, weeks:Math.ceil(loss * KCAL_PER_KG / (deficit * 7)), weekly:deficit * 7 / KCAL_PER_KG, limited:deficit < wanted - 1};
+    return {tdee, kcal, deficit, loss, weeks:Math.ceil(loss * KCAL_PER_KG / (deficit * 7)), weekly:deficit * 7 / KCAL_PER_KG, limited:deficit < wanted - 1, floor};
   }
 
-  return {REFERENCE_WEIGHT, calorieGoal, COMPENDIUM, goals, plans, days, sessions, planFor, schedule, weekKcal, routinesFrom,
+  return {REFERENCE_WEIGHT, calorieGoal, activities, activityKcal, COMPENDIUM, goals, plans, days, sessions, planFor, schedule, weekKcal, routinesFrom,
     metFor, metLabel, minutes, itemKcal, cardioKcal, routineKcal, routineMinutes, sessionKcal};
 })();

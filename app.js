@@ -21,13 +21,14 @@ const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+M
 const clone = value => structuredClone(value);
 const total = items => items.reduce((sum,item) => sum+item.energy,0);
 const exerciseBy = id => exercises.find(e => e.id === id);
-const defaultProfile = {name:'',identity:'',goal:'',experience:'',frequency:'',gear:[],estimate:false,equation:'',age:'',height:'',weight:'',activity:'',target:'',weeks:''};
-const fresh = () => ({profile:clone(defaultProfile),routines:[],plan:'',sessions:[],active:null,meals:[],products:[],recipes:[],weights:[],complete:{},estimates:[]});
+const defaultProfile = {name:'',identity:'',goal:'',experience:'',frequency:'',gear:[],estimate:false,equation:'',age:'',height:'',weight:'',activity:'',target:'',weeks:'',track:true};
+const fresh = () => ({profile:clone(defaultProfile),routines:[],plan:'',sessions:[],active:null,meals:[],products:[],recipes:[],weights:[],complete:{},estimates:[],activities:[]});
 function demoData() {
   const data = fresh();
   const demoProfile = {...defaultProfile,name:'Alex',goal:'Ganhar força',experience:'Intermediário',frequency:3,gear:['Barra','Halteres','Polia'],estimate:true,equation:'m',age:30,height:180,weight:74,activity:'1.55'};
   data.profile = demoProfile;
-  data.estimates = [{date:shift(today(),-7),kcal:estimate(demoProfile)}];
+  data.estimates = [{date:shift(today(),-7),kcal:estimate(demoProfile),base:Math.round(estimate(demoProfile)*1.2/1.55)}];
+  data.activities = [{id:uid(),date:shift(today(),-1),type:'caminhada-rapida',minutes:40,kcal:Math.round(fitness.activityKcal('caminhada-rapida',40,74))}];
   data.routines = templates.map(t => ({...clone(t),id:'demo-'+t.id}));
   data.plan = data.routines[0].id;
   const sampleDays = [[-6,2110],[-5,2340],[-4,1985],[-3,2240],[-1,2175],[0,1480]];
@@ -161,8 +162,47 @@ function go(target) {
 function daily(day) {
   const meals = db().meals.filter(meal => meal.date===day);
   const intake = meals.length ? Math.round(meals.reduce((sum,meal)=>sum+total(meal.items),0)) : null;
-  const expense = db().estimates.filter(item=>item.date<=day).sort((a,b)=>b.date.localeCompare(a.date))[0]?.kcal ?? null;
-  return {day,meals,intake,expense,balance:intake==null || expense==null ? null : intake-expense,complete:!!db().complete[day]};
+  const latest = db().estimates.filter(item=>item.date<=day).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const moved = movedOn(day);
+  let expense = latest?.kcal ?? null, base = null;
+  if (latest?.kcal != null && tracking()) {
+    base = latest.base ?? Math.round(latest.kcal*1.2/(+db().profile.activity||1.2));
+    expense = Math.round(base+moved.total);
+  }
+  return {day,meals,intake,expense,base,moved,balance:intake==null || expense==null ? null : intake-expense,complete:!!db().complete[day]};
+}
+const tracking = () => db().profile.track !== false;
+const activityList = () => (db().activities ||= []);
+function movedOn(day) {
+  const kg = bodyWeight().kg;
+  const training = db().sessions.filter(s=>s.date===day).reduce((sum,s)=>sum+fitness.sessionKcal(s,kg),0);
+  const list = activityList().filter(a=>a.date===day);
+  return {training, list, total:training+list.reduce((sum,a)=>sum+a.kcal,0)};
+}
+function dayTarget(d) {
+  const g = calorieGoal();
+  if (!g || !g.deficit) return null;
+  return {g, kcal:tracking() && d.expense!=null ? Math.max(g.floor, d.expense-g.deficit) : g.kcal};
+}
+function activityEditor(day) {
+  const draft = {date:day && day<=today() ? day : today(), type:'caminhada-rapida', minutes:30};
+  const preview = () => kcalText(fitness.activityKcal(draft.type,draft.minutes||0,bodyWeight().kg));
+  openDialog('Registrar atividade',
+    field('Data',dateInput('date',draft.date))+
+    field('Atividade',select('type',fitness.activities.map(a=>[a.id,a.name]),draft.type))+
+    field('Duração (min)',numInput('minutes',draft.minutes,1,600,1))+
+    '<div class="balance-strip"><div><strong style="font-size:13px">Gasto estimado</strong><p class="small">'+esc(weightNote(bodyWeight()))+'</p></div><strong id="activity-kcal">'+preview()+'</strong></div>'+
+    '<p class="small">'+(tracking()?'Soma ao gasto do dia e à meta de ingestão.':'Para somar ao gasto do dia, ative essa opção no Perfil.')+'</p>',
+    'Salvar atividade',values=>{
+      const date=values.get('date'), type=values.get('type'), minutes=+values.get('minutes');
+      if(!date || date>today() || !(minutes>0)) return error('Informe a data e a duração.');
+      activityList().push({id:uid(),date,type,minutes,kcal:Math.round(fitness.activityKcal(type,minutes,bodyWeight().kg))});
+      done('Atividade registrada.');
+    },node=>{
+      if(node.name==='type') draft.type=node.value;
+      if(node.name==='minutes') draft.minutes=+node.value;
+      $('#activity-kcal').textContent=preview();
+    });
 }
 function week(daysEnd) {
   const days = Array.from({length:7},(_,i)=>daily(shift(daysEnd,i-6)));
@@ -176,12 +216,15 @@ function energyCard(d,shortcut=false) {
   const stat = (symbol,label,value) => '<div><p class="stat-label">'+icon(symbol)+label+'</p><p class="number">'+(value==null?'—':fmt(value))+' <small>kcal</small></p></div>';
   return '<section class="card energy"><div class="line">'+tile('bolt')+'<div><h2>Balanço energético</h2><p class="small">'+(shortcut?'Calorias de hoje':'Resumo de '+dateFmt(d.day))+'</p></div></div>'+
     '<div class="summary">'+stat('food','Ingeridas',d.intake)+stat('flame' in shapes?'flame':'fire','Gasto estimado',d.expense)+'</div>'+
+    (d.base!=null?'<p class="small">Base '+fmt(d.base)+' + treinos '+fmt(Math.round(d.moved.training))+' + atividades '+fmt(Math.round(d.moved.total-d.moved.training))+' kcal</p>':'')+
     '<div class="track" aria-hidden="true"><i style="width:'+meterWidth(d.intake,d.expense)+'%"></i></div>'+
     '<div class="balance-strip"><div><strong style="font-size:13px">Saldo do dia</strong><p class="small">'+(d.expense==null?'Estimativa disponível no Perfil':d.intake==null?'Aguardando refeições':d.complete?'Ingestão − gasto':'Parcial · ingestão − gasto')+'</p></div><strong>'+signed(d.balance)+(d.balance==null?'':' kcal')+'</strong></div>'+
-    (()=>{const g=calorieGoal();if(!g||!g.deficit||d.day!==today())return '';
-      const left=g.kcal-(d.intake||0);
-      return '<div class="balance-strip"><div><strong style="font-size:13px">Meta de ingestão</strong><p class="small">'+fmt(Math.round(g.kcal))+' kcal para perder '+fmt(g.weekly,2)+' kg por semana</p></div><strong>'+(left>=0?'Restam '+fmt(Math.round(left)):'Acima '+fmt(Math.round(-left)))+' kcal</strong></div>';})()+
-    (shortcut?btn('Registrar refeição','meal-new',{type:'alt',symbol:'plus'}):'<p class="small">Gasto de repouso pela equação de Mifflin–St Jeor × fator de atividade. O fator já inclui a atividade física. <a href="'+MIFFLIN+'" target="_blank" rel="noopener">Ver equação</a></p>')+'</section>';
+    (()=>{const t=dayTarget(d);if(!t)return '';
+      const left=t.kcal-(d.intake||0);
+      return '<div class="balance-strip"><div><strong style="font-size:13px">Meta de ingestão</strong><p class="small">'+fmt(Math.round(t.kcal))+' kcal · déficit de '+fmt(Math.round(t.g.deficit))+' kcal para perder '+fmt(t.g.weekly,2)+' kg por semana</p></div><strong>'+(left>=0?'Restam '+fmt(Math.round(left)):'Acima '+fmt(Math.round(-left)))+' kcal</strong></div>';})()+
+    (d.moved?.list.length?'<div class="list">'+d.moved.list.map(a=>'<div class="list-entry"><div><strong>'+esc(fitness.activities.find(x=>x.id===a.type)?.name||'Atividade')+'</strong><p class="small">'+fmt(a.minutes)+' min · '+kcalText(a.kcal)+'</p></div>'+ibtn('close','Remover atividade','activity-remove',a.id)+'</div>').join('')+'</div>':'')+
+    '<div class="row">'+btn('Registrar atividade','activity-new',{type:'soft',symbol:'plus',id:d.day})+'</div>'+
+    (shortcut?btn('Registrar refeição','meal-new',{type:'alt',symbol:'plus'}):'<p class="small">'+(tracking()?'Gasto de repouso pela equação de Mifflin–St Jeor × 1,2 (sedentário), somado aos treinos e atividades registrados no dia.':'Gasto de repouso pela equação de Mifflin–St Jeor × fator de atividade. O fator já inclui a atividade física.')+' <a href="'+MIFFLIN+'" target="_blank" rel="noopener">Ver equação</a></p>')+'</section>';
 }
 function chart(w) {
   const max = Math.max(1,...w.days.flatMap(d=>[d.intake||0,d.expense||0]));
@@ -299,7 +342,7 @@ function plansPanel() {
   }
   return '<section class="card stack plans"><div><h2>Planos por objetivo</h2><p class="small">Escolha até dois objetivos. O primeiro define a estrutura do treino.</p></div>'+
     '<div class="tabs" aria-label="Objetivos">'+fitness.goals.map(g=>'<button type="button" data-action="plan-goal" data-id="'+g.id+'" aria-pressed="'+selected.includes(g.id)+'">'+(selected.indexOf(g.id)===0&&selected.length>1?'1º · ':'')+esc(g.name)+'</button>').join('')+'</div>'+
-    body+'<p class="small">Gasto estimado '+esc(weightNote(w))+'. kcal = MET × peso × tempo, com margem de 20–30%. O gasto diário do Perfil já inclui o fator de atividade, então estes valores não entram no saldo. <a href="'+fitness.COMPENDIUM+'" target="_blank" rel="noopener">Valores de MET</a></p></section>';
+    body+'<p class="small">Gasto estimado '+esc(weightNote(w))+'. kcal = MET × peso × tempo, com margem de 20–30%. '+(tracking()?'As séries registradas nos treinos somam ao gasto do dia.':'O gasto diário do Perfil já inclui o fator de atividade, então estes valores não entram no saldo.')+' <a href="'+fitness.COMPENDIUM+'" target="_blank" rel="noopener">Valores de MET</a></p></section>';
 }
 function usePlan(id) {
   const plan=fitness.plans.find(p=>p.id===id);
@@ -683,6 +726,8 @@ function profilePage() {
     field('Referência para a equação',select('equation',[['m','Masculina (+5)'],['f','Feminina (−161)']],p.equation,'Escolha a referência'))+
     field('Idade (anos)',numInput('age',p.age,19,78,1))+field('Altura (cm)',numInput('height',p.height,100,250))+field('Peso (kg)',numInput('weight',p.weight,25,500))+
     field('Atividade diária',select('activity',activityOptions,p.activity,'Selecione'))+'</div>'+
+    '<label class="line"><input type="checkbox" name="track" '+(p.track!==false?'checked':'')+'> Somar treinos e atividades registrados ao gasto do dia</label>'+
+    '<p class="small">Ligado, o gasto do dia usa o fator sedentário (1,2) e soma o que você registrar; o fator de atividade acima fica de lado. Desligado, o fator de atividade já cobre os exercícios.</p>'+
     '<h3>Meta de peso</h3><p class="small">Opcional. Informe o peso que quer alcançar e em quantas semanas para calcular a meta diária de calorias.</p><div class="fields">'+
     field('Peso desejado (kg)',input('target',p.target,'type="number" inputmode="decimal" min="25" max="500" step="any"'))+
     field('Prazo (semanas)',input('weeks',p.weeks,'type="number" inputmode="numeric" min="1" max="104" step="1"'))+'</div>'+
@@ -709,13 +754,15 @@ function profileSave(form) {
     if(values.has(field)) p[field]=values.get(field).trim();
   });
   p.gear=values.getAll('gear');p.estimate=values.has('estimate');
+  if(p.estimate) p.track=values.has('track');
   const kcal=estimate(p);
   if(p.estimate && kcal==null) {$('#profile-error').textContent='Preencha a referência, a idade, a altura, o peso e a atividade diária.';return;}
   if(p.estimate && !!p.target!==!!p.weeks) {$('#profile-error').textContent='Para a meta de peso, informe o peso desejado e o prazo.';return;}
-  const latest=daily(today()).expense;
-  if(kcal!==latest) {
+  const latest=db().estimates.filter(item=>item.date<=today()).sort((x,y)=>y.date.localeCompare(x.date))[0]?.kcal ?? null;
+  const previous=db().estimates.find(item=>item.date===today());
+  if(kcal!==latest || (kcal!=null && !previous?.base)) {
     db().estimates=db().estimates.filter(item=>item.date!==today());
-    db().estimates.push({date:today(),kcal});
+    db().estimates.push({date:today(),kcal,...(kcal!=null?{base:Math.round(kcal*1.2/p.activity)}:{})});
   }
   db().profile=p;
   save();render();toast('Perfil salvo.');
@@ -817,6 +864,8 @@ const handlers = {
     render();
   },
   'plan-use':usePlan,
+  'activity-new':activityEditor,
+  'activity-remove':id=>{db().activities=activityList().filter(a=>a.id!==id);save();render();toast('Atividade removida.');},
 };
 function moveExercise(offset) {
   const s=db().active;

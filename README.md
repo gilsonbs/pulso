@@ -30,7 +30,9 @@ O plano de perda de gordura abdominal combina circuitos, cardio e um bloco de co
 
 No Perfil, o peso desejado e o prazo geram uma meta diária de calorias: gasto estimado − (kg a perder × 7.700 ÷ dias). O déficit é limitado a 1% do peso por semana e 25% do gasto, com ingestão mínima de 1.500 kcal (referência masculina) ou 1.200 kcal. A tela Hoje mostra quanto falta para a meta.
 
-O gasto é estimado com kcal = MET × peso (kg) × tempo (h), em que o tempo de cada exercício é séries × (execução + descanso). Os METs de musculação e circuito vêm do [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). O peso vem do Perfil ou do último registro; sem ele, o app usa 70 kg. Os valores aparecem nos planos, nas rotinas, no modo treino e no histórico, mas não entram no saldo diário, porque o gasto do Perfil já inclui o fator de atividade.
+O gasto é estimado com kcal = MET × peso (kg) × tempo (h), em que o tempo de cada exercício é séries × (execução + descanso). Os METs de musculação e circuito vêm do [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). O peso vem do Perfil ou do último registro; sem ele, o app usa 70 kg. Os valores aparecem nos planos, nas rotinas, no modo treino e no histórico.
+
+Atividades avulsas (caminhada, corrida, bicicleta, elíptico) são registradas em Hoje com a duração; as kcal são calculadas pelo MET e pelo peso no momento do registro e ficam em `activities`. Com a opção "Somar treinos e atividades registrados ao gasto do dia" ligada (padrão), o gasto do dia é Mifflin–St Jeor × 1,2 + séries registradas + atividades, e a meta de ingestão é esse gasto menos o déficit. Desligada, vale o fator de atividade do Perfil e os registros não entram no saldo.
 
 ## Limites
 
