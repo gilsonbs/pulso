@@ -1,23 +1,21 @@
-# Pulso
+# Pulso web
 
-App de academia em português do Brasil, com interface para celular e telas maiores.
+App de treinos e alimentação com login pela conta ChatGPT e sincronização entre aparelhos. Hospedagem privada, acessível ao proprietário da conta.
 
-## Abrir
+## Desenvolvimento
 
-Na pasta do projeto, execute `python -m http.server 4173 --bind 127.0.0.1` e abra [Pulso](http://127.0.0.1:4173). O app também pode ser aberto pelo arquivo `index.html`. Use sempre o mesmo endereço e navegador para acessar os mesmos registros.
+Execute `node scripts/build.mjs` para gerar o Worker, recursos embutidos e migrações em `dist/`. O build usa apenas módulos nativos do Node.js. O frontend pode ser visualizado com `python -m http.server 4173`. A sincronização usa o servidor hospedado e a autenticação da plataforma.
 
-## Dados
+## Hospedagem e dados
 
-O botão **Demonstração** permite alternar para **Meus dados**. Perfil, rotinas, sessões, refeições, produtos, receitas e evolução ficam no armazenamento local do navegador. Limpar os dados do navegador remove os registros.
+A identidade do projeto e o banco D1 estão em `.openai/hosting.json`. Sites provisiona o banco e aplica as migrações de `drizzle/`. A identidade autenticada isola os registros. Cada gravação verifica a versão anterior para detectar alterações concorrentes.
 
-## Escopo da versão inicial
+Alterações ficam em cache durante falhas de conexão e são reenviadas. Registros diferentes são combinados. Se dois aparelhos alterarem o mesmo registro, o app pede uma escolha em Minha conta.
 
-- Base local selecionada da TACO e TBCA, com referências na interface e medidas caseiras aproximadas.
-- Identificação de descrições por regras locais e alimentos cadastrados. Alimentos desconhecidos, medidas e preparos pendentes precisam de revisão.
-- Demonstrações de movimento esquemáticas em animação, com pausa.
-- Gasto diário opcional pela equação de Mifflin–St Jeor e fator de atividade. O treino já está incluído no fator.
-- Projeção teórica disponível a partir de quatro dias completos. Dias sem dados ficam ausentes, e refeições salvas preservam seus valores quando receitas são alteradas.
+As credenciais temporárias do repositório são fornecidas por Sites e devem permanecer fora dos arquivos. A publicação usa `site-workflow.mjs` e as ferramentas nativas de Sites.
 
-## Verificação realizada
+## Limites
 
-Fluxos exercitados no Edge em 390, 768 e 1.440 pixels. Foram verificados salvamento e duplicação de rotina, retomada após recarga, conclusão de sessão, revisão de descrição, edição de refeição, perfil, saldo semanal, produtos por rótulo, medidas caseiras, preservação de receitas antigas e persistência dos registros. Os testes usaram um contexto de navegador isolado dos dados pessoais.
+Base local inicial TACO/TBCA, interpretação de descrições por regras e animações esquemáticas. Refeições preservam seus valores quando receitas são editadas. Demonstração e registros pessoais ficam separados.
+
+Os dados do endereço local antigo ficam no navegador daquela origem. Novos registros no endereço publicado são sincronizados pela conta.
