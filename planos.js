@@ -74,7 +74,16 @@ const fitness = (() => {
       ex('afundo-h',4,12,'12 por perna',30,7.5,45), ex('ombro',4,15,'15–20 leve',30,7.5,45), ex('escalador',4,30,'30 s',30,7.5,30), ex('prancha-toque',4,20,'30 s por lado',30,3.5,60)]},
     iF:{name:'Corpo inteiro', note:'Máquinas e movimentos simples', cardio:cardio('Caminhada na esteira',17.5,4), items:[
       ex('leg-press',3,12,'12',75,3.5), ex('chest',3,12,'12',75,3.5), ex('puxada',3,12,'12',75,3.5),
-      ex('flexora',2,12,'12–15',75,3.5), ex('ombro-maquina',2,12,'12',75,3.5), ex('remada-maquina',3,12,'12',75,3.5), ex('prancha-toque',3,12,'20–30 s',60,3.5,25)]}
+      ex('flexora',2,12,'12–15',75,3.5), ex('ombro-maquina',2,12,'12',75,3.5), ex('remada-maquina',3,12,'12',75,3.5), ex('prancha-toque',3,12,'20–30 s',60,3.5,25)]},
+    abA:{name:'Circuito + core A', note:'Corpo inteiro em circuito e bloco de core', cardio:cardio('Cardio leve',15,4), items:[
+      ex('goblet',3,12,'12–15',40,7.5,45), ex('supino-h',3,12,'12',40,7.5,45), ex('baixa',3,12,'12',40,7.5,45), ex('afundo',3,10,'10 por perna',40,7.5,45),
+      ex('prancha-toque',3,16,'30–45 s',30,3.5), ex('pernas-solo',3,12,'12–15',30,3.5), ex('inseto',3,10,'10 por lado',30,3.5)]},
+    abB:{name:'Circuito + core B', note:'Corpo inteiro em circuito e bloco de core', cardio:cardio('Cardio leve',15,4), items:[
+      ex('leg-press',3,15,'15',40,7.5,45), ex('puxada',3,12,'12',40,7.5,45), ex('flexao',3,12,'10–15',40,7.5,45), ex('terra',3,12,'12',40,7.5,45),
+      ex('escalador',3,20,'30 s',30,7.5,30), ex('abdominal',3,15,'15–20',30,3.5), ex('perdigueiro',3,10,'10 por lado',30,3.5)]},
+    abC:{name:'Força + core', note:'Base de força com cargas moderadas e core no fim', items:[
+      ex('agacha-h',3,12,'10–12',60,5), ex('serrote',3,12,'10–12 por lado',60,5,70), ex('ombro',3,12,'10–12',60,5), ex('ponte-h',3,12,'12',60,5),
+      ex('abdominal-alto',3,15,'15',30,3.5), ex('prancha-toque',3,16,'30–45 s',30,3.5), ex('escalador',3,20,'30 s',30,7.5,30)]}
   };
   const sessions = {
     leve:cardio('Cardio leve',20,4),
@@ -93,7 +102,8 @@ const fitness = (() => {
     {id:'emagrecimento', name:'Emagrecimento', profile:'Reduzir peso'},
     {id:'forca', name:'Força', profile:'Ganhar força'},
     {id:'resistencia', name:'Resistência', profile:'Melhorar condicionamento'},
-    {id:'saude', name:'Saúde geral', profile:'Manter peso'}
+    {id:'saude', name:'Saúde geral', profile:'Manter peso'},
+    {id:'abdominal', name:'Gordura abdominal', profile:'Perder gordura abdominal'}
   ];
   const weekDays = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
   // Cada dia da semana: id de treino, id de cardio, [treino, cardio] ou null para descanso.
@@ -108,6 +118,8 @@ const fitness = (() => {
       week:['rC','z2','rC','intervals','rC',null,null]},
     {id:'saude', goals:['saude'], name:'Saúde geral e iniciante', note:'Fique 4–6 semanas aqui antes de migrar. Use cargas em que sobrem 3–4 repetições.',
       week:['iF','walk30','iF','walk30','iF',null,null]},
+    {id:'abdominal', goals:['abdominal'], name:'Perda de gordura abdominal', note:'Não existe queima localizada: a barriga diminui junto com a gordura do corpo todo, pelo déficit calórico da meta do Perfil. Os circuitos aumentam o gasto e o bloco de core fortalece o abdômen. Acompanhe a medida da cintura, além do peso.',
+      week:['abA','hiit','abB','cont','abC','walk',null]},
     {id:'recomposicao', goals:['hipertrofia','emagrecimento'], name:'Recomposição corporal', note:'Upper/Lower para hipertrofia com cardio após a musculação e déficit leve de cerca de 300 kcal por dia.',
       week:[['hD','cont25'],['hE','cont25'],null,['hD','hiit'],'hE',null,null]},
     {id:'powerbuilding', goals:['forca','hipertrofia'], name:'Powerbuilding', note:'Dois dias pesados de força e dois dias de volume para hipertrofia.',
@@ -124,6 +136,12 @@ const fitness = (() => {
 
   function planFor(selected) {
     if (!selected.length) return null;
+    if (selected.includes('abdominal')) {
+      const other = selected.find(id => id !== 'abdominal' && id !== 'emagrecimento');
+      if (!other) return plans.find(p => p.id === 'abdominal');
+      const base = planFor(selected.map(id => id === 'abdominal' ? 'emagrecimento' : id));
+      return {...base, goals:[...new Set(selected)], core:true};
+    }
     const list = selected.filter(id => id !== 'saude');
     if (selected.includes('saude')) return {...plans.find(p => p.id === 'saude'), focus:list[0]};
     const match = plans.find(p => p.goals.length === list.length && list.every(id => p.goals.includes(id)));
@@ -157,6 +175,22 @@ const fitness = (() => {
     }));
   }
 
-  return {REFERENCE_WEIGHT, COMPENDIUM, goals, plans, days, sessions, planFor, schedule, weekKcal, routinesFrom,
+  // Meta de ingestão para perder peso. 7.700 kcal por kg de gordura, como no saldo semanal do app.
+  // Limites: perda de até 1% do peso por semana, déficit de até 25% do gasto e ingestão mínima de 1.500 (ref. masculina) ou 1.200 kcal.
+  const KCAL_PER_KG = 7700;
+  function calorieGoal({tdee, weight, target, weeks, equation}) {
+    weight = +weight; target = +target; weeks = +weeks;
+    if (!tdee || !(weight > 0) || !(target > 0) || !(weeks > 0)) return null;
+    const loss = weight - target;
+    if (loss <= 0) return {tdee, kcal:tdee, deficit:0, loss:0, weeks:0, weekly:0, limited:false};
+    const floor = equation === 'm' ? 1500 : 1200;
+    const wanted = loss * KCAL_PER_KG / (weeks * 7);
+    const deficit = Math.max(0, Math.min(wanted, weight * 0.01 * KCAL_PER_KG / 7, tdee * 0.25, tdee - floor));
+    if (!deficit) return {tdee, kcal:tdee, deficit:0, loss, weeks:null, weekly:0, limited:true};
+    const kcal = tdee - deficit;
+    return {tdee, kcal, deficit, loss, weeks:Math.ceil(loss * KCAL_PER_KG / (deficit * 7)), weekly:deficit * 7 / KCAL_PER_KG, limited:deficit < wanted - 1};
+  }
+
+  return {REFERENCE_WEIGHT, calorieGoal, COMPENDIUM, goals, plans, days, sessions, planFor, schedule, weekKcal, routinesFrom,
     metFor, metLabel, minutes, itemKcal, cardioKcal, routineKcal, routineMinutes, sessionKcal};
 })();

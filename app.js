@@ -21,7 +21,7 @@ const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+M
 const clone = value => structuredClone(value);
 const total = items => items.reduce((sum,item) => sum+item.energy,0);
 const exerciseBy = id => exercises.find(e => e.id === id);
-const defaultProfile = {name:'',identity:'',goal:'',experience:'',frequency:'',gear:[],estimate:false,equation:'',age:'',height:'',weight:'',activity:''};
+const defaultProfile = {name:'',identity:'',goal:'',experience:'',frequency:'',gear:[],estimate:false,equation:'',age:'',height:'',weight:'',activity:'',target:'',weeks:''};
 const fresh = () => ({profile:clone(defaultProfile),routines:[],plan:'',sessions:[],active:null,meals:[],products:[],recipes:[],weights:[],complete:{},estimates:[]});
 function demoData() {
   const data = fresh();
@@ -45,6 +45,17 @@ function demoData() {
 function estimate(p) {
   if (!p.estimate || !p.equation || !p.activity || +p.age < 19 || +p.age > 78 || +p.height < 100 || +p.weight < 25) return null;
   return Math.round((10*p.weight+6.25*p.height-5*p.age+(p.equation === 'm' ? 5 : -161))*p.activity);
+}
+function calorieGoal(p = db().profile) {
+  return fitness.calorieGoal({tdee:estimate(p), weight:p.weight, target:p.target, weeks:p.weeks, equation:p.equation});
+}
+function goalSummary(g) {
+  if (!g) return '';
+  if (!g.loss) return '<p class="small">O peso desejado não é menor que o atual. A meta fica igual ao gasto estimado: '+fmt(Math.round(g.kcal))+' kcal por dia.</p>';
+  if (!g.deficit) return '<p class="small">Com o gasto estimado atual, não há margem para déficit acima da ingestão mínima. Converse com um nutricionista antes de reduzir as calorias.</p>';
+  return '<div class="balance-strip"><div><strong style="font-size:13px">Meta diária de calorias</strong><p class="small">Gasto '+fmt(Math.round(g.tdee))+' − déficit '+fmt(Math.round(g.deficit))+' kcal · cerca de '+fmt(g.weekly,2)+' kg por semana</p></div><strong>'+fmt(Math.round(g.kcal))+' kcal</strong></div>'+
+    '<p class="small">Perder '+fmt(g.loss,1)+' kg leva cerca de '+g.weeks+' '+(g.weeks===1?'semana':'semanas')+'.'+(g.limited?' O prazo pedido exigiria um déficit maior que o seguro, então a meta foi limitada a 1% do peso por semana, 25% do gasto e ingestão mínima de '+(db().profile.equation==='m'?'1.500':'1.200')+' kcal.':'')+
+    ' A estimativa usa 7.700 kcal por kg e muda conforme o corpo se adapta. Para gestantes, menores de idade ou quem tem alguma condição de saúde, a meta deve vir de um profissional.</p>';
 }
 function bodyWeight() {
   const d = db();
@@ -167,6 +178,9 @@ function energyCard(d,shortcut=false) {
     '<div class="summary">'+stat('food','Ingeridas',d.intake)+stat('flame' in shapes?'flame':'fire','Gasto estimado',d.expense)+'</div>'+
     '<div class="track" aria-hidden="true"><i style="width:'+meterWidth(d.intake,d.expense)+'%"></i></div>'+
     '<div class="balance-strip"><div><strong style="font-size:13px">Saldo do dia</strong><p class="small">'+(d.expense==null?'Estimativa disponível no Perfil':d.intake==null?'Aguardando refeições':d.complete?'Ingestão − gasto':'Parcial · ingestão − gasto')+'</p></div><strong>'+signed(d.balance)+(d.balance==null?'':' kcal')+'</strong></div>'+
+    (()=>{const g=calorieGoal();if(!g||!g.deficit||d.day!==today())return '';
+      const left=g.kcal-(d.intake||0);
+      return '<div class="balance-strip"><div><strong style="font-size:13px">Meta de ingestão</strong><p class="small">'+fmt(Math.round(g.kcal))+' kcal para perder '+fmt(g.weekly,2)+' kg por semana</p></div><strong>'+(left>=0?'Restam '+fmt(Math.round(left)):'Acima '+fmt(Math.round(-left)))+' kcal</strong></div>';})()+
     (shortcut?btn('Registrar refeição','meal-new',{type:'alt',symbol:'plus'}):'<p class="small">Gasto de repouso pela equação de Mifflin–St Jeor × fator de atividade. O fator já inclui a atividade física. <a href="'+MIFFLIN+'" target="_blank" rel="noopener">Ver equação</a></p>')+'</section>';
 }
 function chart(w) {
@@ -270,7 +284,7 @@ function plansPanel() {
     const dayKcal=slot=>(slot.day?fitness.routineKcal({items:slot.day.items},w.kg):0)+fitness.cardioKcal(slot.cardio,w.kg);
     const slotLabel=slot=>slot.day?slot.day.name+(slot.cardio?' + '+slot.cardio.label.toLowerCase()+' '+fmt(slot.cardio.minutes)+' min':''):slot.cardio?slot.cardio.label+' · '+fmt(slot.cardio.minutes)+' min':'Descanso';
     body='<div class="title-row"><div><h3>'+esc(plan.name)+'</h3><p class="small">'+esc(plan.goals.map(name).join(' + '))+'</p></div><span class="chip">'+icon('fire')+kcalText(fitness.weekKcal(plan,w.kg))+'/semana</span></div>'+
-      '<p class="small">'+esc(plan.note)+(plan.focus?' Depois, siga o plano de '+esc(name(plan.focus))+'.':'')+'</p>'+
+      '<p class="small">'+esc(plan.note)+(plan.focus?' Depois, siga o plano de '+esc(name(plan.focus))+'.':'')+(plan.core?' Para a gordura abdominal, siga a meta de calorias do Perfil e inclua um bloco de core (prancha, elevação de pernas e dead bug) no fim de 2–3 treinos por semana.':'')+'</p>'+
       '<div class="list">'+slots.map(slot=>'<div class="list-entry"><div><strong>'+slot.weekday+'</strong> <span class="small">'+esc(slotLabel(slot))+'</span></div>'+
         '<span class="small">'+(slot.day||slot.cardio?kcalText(dayKcal(slot)):'—')+'</span></div>').join('')+'</div>'+
       slots.filter(slot=>slot.day&&!shown.has(slot.dayId)&&shown.add(slot.dayId)).map(slot=>{
@@ -660,7 +674,7 @@ function profilePage() {
     '<div class="grid"><div class="stack"><section class="card stack"><div class="line">'+tile('user')+'<div><h2>Meu perfil</h2><p class="small">Dados opcionais</p></div></div>'+
     '<form class="stack" id="profile-form"><div class="fields">'+field('Nome',input('name',p.name,'maxlength="60" autocomplete="given-name" placeholder="Como quer ser chamado?"'))+
     field('Identificação',select('identity',['Homem','Mulher'],p.identity,'Prefiro não informar'))+
-    field('Objetivo',select('goal',['Ganhar força','Ganhar massa muscular','Melhorar condicionamento','Manter peso','Reduzir peso'],p.goal,'Selecione'))+
+    field('Objetivo',select('goal',['Ganhar força','Ganhar massa muscular','Melhorar condicionamento','Manter peso','Reduzir peso','Perder gordura abdominal'],p.goal,'Selecione'))+
     field('Experiência',select('experience',['Iniciante','Intermediário','Avançado'],p.experience,'Selecione'))+
     field('Disponibilidade semanal',input('frequency',p.frequency,'type="number" min="0" max="7" placeholder="Dias por semana"'))+'</div>'+
     '<fieldset style="border:1px solid var(--line);border-radius:10px"><legend class="small">Equipamentos</legend><div class="row">'+gearOptions.map(g=>'<label class="line small"><input type="checkbox" name="gear" value="'+esc(g)+'" '+(p.gear.includes(g)?'checked':'')+'>'+g+'</label>').join('')+'</div></fieldset>'+
@@ -669,6 +683,10 @@ function profilePage() {
     field('Referência para a equação',select('equation',[['m','Masculina (+5)'],['f','Feminina (−161)']],p.equation,'Escolha a referência'))+
     field('Idade (anos)',numInput('age',p.age,19,78,1))+field('Altura (cm)',numInput('height',p.height,100,250))+field('Peso (kg)',numInput('weight',p.weight,25,500))+
     field('Atividade diária',select('activity',activityOptions,p.activity,'Selecione'))+'</div>'+
+    '<h3>Meta de peso</h3><p class="small">Opcional. Informe o peso que quer alcançar e em quantas semanas para calcular a meta diária de calorias.</p><div class="fields">'+
+    field('Peso desejado (kg)',input('target',p.target,'type="number" inputmode="decimal" min="25" max="500" step="any"'))+
+    field('Prazo (semanas)',input('weeks',p.weeks,'type="number" inputmode="numeric" min="1" max="104" step="1"'))+'</div>'+
+    (p.estimate?goalSummary(calorieGoal(p)):'')+
     '<p class="small">Mifflin–St Jeor × fator de atividade. A atividade física já faz parte do gasto total. <a href="'+MIFFLIN+'" target="_blank" rel="noopener">Referência da equação</a></p></div>'+
     '<p class="error" id="profile-error" aria-live="polite"></p><div><button type="submit" class="btn">'+icon('check')+'Salvar perfil</button></div></form></section>'+
     '<section class="card stack"><div class="title-row"><div class="line">'+tile('scale','cream')+'<div><h2>Registro de peso</h2><p class="small">Acompanhamento opcional</p></div></div>'+btn('Registrar','weight',{symbol:'plus',type:'soft'})+'</div>'+
@@ -687,12 +705,13 @@ function toggleEstimate(form) {
 }
 function profileSave(form) {
   const values=new FormData(form), p={...db().profile};
-  ['name','identity','goal','experience','frequency','equation','age','height','weight','activity'].forEach(field=>{
+  ['name','identity','goal','experience','frequency','equation','age','height','weight','activity','target','weeks'].forEach(field=>{
     if(values.has(field)) p[field]=values.get(field).trim();
   });
   p.gear=values.getAll('gear');p.estimate=values.has('estimate');
   const kcal=estimate(p);
   if(p.estimate && kcal==null) {$('#profile-error').textContent='Preencha a referência, a idade, a altura, o peso e a atividade diária.';return;}
+  if(p.estimate && !!p.target!==!!p.weeks) {$('#profile-error').textContent='Para a meta de peso, informe o peso desejado e o prazo.';return;}
   const latest=daily(today()).expense;
   if(kcal!==latest) {
     db().estimates=db().estimates.filter(item=>item.date!==today());

@@ -26,6 +26,10 @@ As credenciais temporárias do repositório são fornecidas por Sites e devem pe
 
 `planos.js` reúne cinco planos-base (hipertrofia, emagrecimento, força, resistência e saúde geral) e seis combinações de dois objetivos. Na aba Treinos › Planos por objetivo, o usuário escolhe até dois objetivos; o primeiro define a estrutura. O plano pode ser copiado para Minhas rotinas.
 
+O plano de perda de gordura abdominal combina circuitos, cardio e um bloco de core. Não existe queima localizada: o resultado depende do déficit calórico.
+
+No Perfil, o peso desejado e o prazo geram uma meta diária de calorias: gasto estimado − (kg a perder × 7.700 ÷ dias). O déficit é limitado a 1% do peso por semana e 25% do gasto, com ingestão mínima de 1.500 kcal (referência masculina) ou 1.200 kcal. A tela Hoje mostra quanto falta para a meta.
+
 O gasto é estimado com kcal = MET × peso (kg) × tempo (h), em que o tempo de cada exercício é séries × (execução + descanso). Os METs de musculação e circuito vêm do [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). O peso vem do Perfil ou do último registro; sem ele, o app usa 70 kg. Os valores aparecem nos planos, nas rotinas, no modo treino e no histórico, mas não entram no saldo diário, porque o gasto do Perfil já inclui o fator de atividade.
 
 ## Limites
