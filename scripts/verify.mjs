@@ -64,6 +64,15 @@ for (const [,path] of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) {
 for (const path of ['/api/state','/api/account']) assert.equal((await get(path)).status,401);
 assert.equal((await get('/.openai/hosting.json')).status,404);
 assert.equal((await get('/assets/treino.webp')).status,200);
+const sw = await read('sw.js');
+for (const [,path] of sw.matchAll(/'(\/[^']*)'/g)) {
+  if (path.startsWith('/api/')) continue;
+  assert.equal((await get(path)).status,200,'sw.js guarda um arquivo inexistente: '+path);
+}
+assert.equal((await get('/sw.js')).status,200);
+const manifest = JSON.parse(await read('manifest.webmanifest'));
+assert.equal(manifest.display,'standalone');
+for (const icon of manifest.icons) assert.equal((await get(icon.src)).status,200,icon.src);
 assert.deepEqual(JSON.parse(await read('dist/.openai/hosting.json')),hosting);
 assert.equal(await read('dist/drizzle/0000_records.sql'),await read('drizzle/0000_records.sql'));
 console.log('Validação do Pulso concluída.');

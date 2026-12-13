@@ -36,6 +36,14 @@ Atividades avulsas (caminhada, corrida, bicicleta, elíptico) são registradas e
 
 A meta de ingestão tem dois modos. Fixa (padrão): gasto médio pelo fator de atividade − déficit, igual todos os dias; o exercício registrado aumenta o déficit. Flexível: gasto sedentário − déficit + 50% do exercício registrado no dia, nunca abaixo do mínimo. A regra fica em `fitness.dayGoal`.
 
+## Instalação e uso offline
+
+O Pulso é um app instalável (`manifest.webmanifest`, modo standalone). No iPhone, a instalação é pelo Safari, em Compartilhar › Adicionar à Tela de Início; a tela Hoje mostra essa dica a quem abre pelo iPhone fora do app instalado. O app instalado tem armazenamento próprio, então é preciso entrar na conta uma vez pelo ícone.
+
+`sw.js` guarda os arquivos do app e prioriza a rede: com conexão, tudo vem atualizado do servidor. A API e as rotas de login nunca passam pelo cache. Ao mudar a lista de arquivos, atualize `FILES` e a versão em `CACHE`; `verify.mjs` confere que cada arquivo listado existe.
+
+Sem internet ao abrir, o app entra com os registros guardados da última conta usada no aparelho (`pulso-last-user`). Quando a conexão volta, ele confirma que a sessão é da mesma conta antes de enviar as alterações. Sair da conta apaga essa referência.
+
 ## Limites
 
 O catálogo funciona localmente. Descrições são interpretadas por regras e revisadas antes de salvar. Refeições preservam seus valores quando receitas são editadas. Demonstração e registros pessoais ficam separados.
