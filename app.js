@@ -46,6 +46,14 @@ function estimate(p) {
   if (!p.estimate || !p.equation || !p.activity || +p.age < 19 || +p.age > 78 || +p.height < 100 || +p.weight < 25) return null;
   return Math.round((10*p.weight+6.25*p.height-5*p.age+(p.equation === 'm' ? 5 : -161))*p.activity);
 }
+function bodyWeight() {
+  const d = db();
+  const latest = [...d.weights].sort((a,b)=>b.date.localeCompare(a.date))[0]?.weight;
+  const kg = +d.profile.weight || +latest;
+  return kg >= 25 ? {kg, own:true} : {kg:fitness.REFERENCE_WEIGHT, own:false};
+}
+const kcalText = n => '≈ '+fmt(Math.round(n))+' kcal';
+const weightNote = w => w.own ? 'para '+fmt(w.kg,1)+' kg' : 'para 70 kg de referência · informe seu peso no Perfil';
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
@@ -65,6 +73,7 @@ let toastTimer, restInterval, modalAction, modalInput;
 let stopWorkout, stopPreview;
 let workoutView={};
 let exerciseQuery='';
+let planGoals=null;
 const dialog = $('#dialog');
 function toast(message) {
   $('#toast').textContent = message;
@@ -242,17 +251,60 @@ function previewExercise(id) {
 function routineCard(r,example) {
   const planned = db().plan===r.id;
   return '<article class="card routine"><div class="title-row">'+tile('dumbbell')+(example||planned?'<span class="chip">'+(example?'Modelo':'Planejado')+'</span>':'')+'</div>'+
-    '<h3>'+esc(r.name)+'</h3><p class="small">'+esc(r.note||r.items.slice(0,3).map(i=>exerciseBy(i.exercise).name).join(', '))+'</p><p class="small">'+r.items.length+' exercícios · '+r.items.reduce((sum,item)=>sum+item.sets,0)+' séries</p>'+
+    '<h3>'+esc(r.name)+'</h3><p class="small">'+esc(r.note||r.items.slice(0,3).map(i=>exerciseBy(i.exercise).name).join(', '))+'</p><p class="small">'+r.items.length+' exercícios · '+r.items.reduce((sum,item)=>sum+item.sets,0)+' séries'+(r.cardio?' + cardio':'')+' · '+kcalText(fitness.routineKcal(r,bodyWeight().kg))+'</p>'+
     '<div class="row">'+(example?btn('Usar modelo','routine-template',{id:r.id,type:'soft',symbol:'copy'}):
       btn('Iniciar','start',{id:r.id,symbol:'play'})+ibtn('edit','Editar '+r.name,'routine-edit',r.id)+ibtn('copy','Duplicar '+r.name,'routine-copy',r.id)+
       (planned?'':btn('Planejar','routine-plan',{id:r.id,type:'alt'})))+'</div></article>';
+}
+function currentGoals() {
+  if(planGoals) return planGoals;
+  const goal=fitness.goals.find(g=>g.profile===db().profile.goal);
+  return goal?[goal.id]:[];
+}
+function plansPanel() {
+  const selected=currentGoals(), plan=fitness.planFor(selected), w=bodyWeight();
+  const name=id=>fitness.goals.find(g=>g.id===id)?.name;
+  let body=empty('Escolha um objetivo para ver o plano recomendado.');
+  if(plan) {
+    const slots=fitness.schedule(plan), shown=new Set();
+    const dayKcal=slot=>(slot.day?fitness.routineKcal({items:slot.day.items},w.kg):0)+fitness.cardioKcal(slot.cardio,w.kg);
+    const slotLabel=slot=>slot.day?slot.day.name+(slot.cardio?' + '+slot.cardio.label.toLowerCase()+' '+fmt(slot.cardio.minutes)+' min':''):slot.cardio?slot.cardio.label+' · '+fmt(slot.cardio.minutes)+' min':'Descanso';
+    body='<div class="title-row"><div><h3>'+esc(plan.name)+'</h3><p class="small">'+esc(plan.goals.map(name).join(' + '))+'</p></div><span class="chip">'+icon('fire')+kcalText(fitness.weekKcal(plan,w.kg))+'/semana</span></div>'+
+      '<p class="small">'+esc(plan.note)+(plan.focus?' Depois, siga o plano de '+esc(name(plan.focus))+'.':'')+'</p>'+
+      '<div class="list">'+slots.map(slot=>'<div class="list-entry"><div><strong>'+slot.weekday+'</strong> <span class="small">'+esc(slotLabel(slot))+'</span></div>'+
+        '<span class="small">'+(slot.day||slot.cardio?kcalText(dayKcal(slot)):'—')+'</span></div>').join('')+'</div>'+
+      slots.filter(slot=>slot.day&&!shown.has(slot.dayId)&&shown.add(slot.dayId)).map(slot=>{
+        const d=slot.day;
+        return '<details class="edit-item plan-day"><summary><strong>'+esc(d.name)+'</strong> <span class="small">'+esc(d.note)+' · '+fmt(fitness.routineMinutes({items:d.items}))+' min · '+kcalText(fitness.routineKcal({items:d.items},w.kg))+'</span></summary>'+
+          '<div class="table-scroll"><table><thead><tr><th>Exercício</th><th>Séries</th><th>Reps</th><th>kcal</th><th>Descanso</th></tr></thead><tbody>'+
+          d.items.map(item=>'<tr><td>'+esc(exerciseBy(item.exercise).name)+'</td><td>'+item.sets+'</td><td>'+esc(item.target)+'</td><td>'+fmt(Math.round(fitness.itemKcal(item,w.kg)))+'</td><td>'+item.rest+' s</td></tr>').join('')+
+          (d.cardio?'<tr><td>'+esc(d.cardio.label)+'</td><td>—</td><td>'+fmt(d.cardio.minutes)+' min</td><td>'+fmt(Math.round(fitness.cardioKcal(d.cardio,w.kg)))+'</td><td>—</td></tr>':'')+
+          '</tbody></table></div></details>';
+      }).join('')+
+      btn('Adicionar rotinas deste plano','plan-use',{id:plan.id,symbol:'plus'});
+  }
+  return '<section class="card stack plans"><div><h2>Planos por objetivo</h2><p class="small">Escolha até dois objetivos. O primeiro define a estrutura do treino.</p></div>'+
+    '<div class="tabs" aria-label="Objetivos">'+fitness.goals.map(g=>'<button type="button" data-action="plan-goal" data-id="'+g.id+'" aria-pressed="'+selected.includes(g.id)+'">'+(selected.indexOf(g.id)===0&&selected.length>1?'1º · ':'')+esc(g.name)+'</button>').join('')+'</div>'+
+    body+'<p class="small">Gasto estimado '+esc(weightNote(w))+'. kcal = MET × peso × tempo, com margem de 20–30%. O gasto diário do Perfil já inclui o fator de atividade, então estes valores não entram no saldo. <a href="'+fitness.COMPENDIUM+'" target="_blank" rel="noopener">Valores de MET</a></p></section>';
+}
+function usePlan(id) {
+  const plan=fitness.plans.find(p=>p.id===id);
+  if(!plan) return;
+  const d=db(), names=new Set(d.routines.map(r=>r.name));
+  const added=fitness.routinesFrom(plan).filter(r=>!names.has(r.name)).map(r=>({...r,id:uid()}));
+  if(!added.length) return toast('As rotinas deste plano já estão em Minhas rotinas.');
+  d.routines.push(...added);
+  if(!d.plan) d.plan=added[0].id;
+  trainingTab='routines';
+  save();render();
+  toast(added.length===1?'1 rotina adicionada.':added.length+' rotinas adicionadas.');
 }
 function trainingPage() {
   const d = db();
   const groups = [...new Set(exercises.map(e=>e.group))], gears = [...new Set(exercises.map(e=>e.gear))];
   return section('Treinos','Planeje suas rotinas e acompanhe cada série.',btn('Nova rotina','routine-new',{symbol:'plus'}))+
-    '<div class="tabs" aria-label="Seções de treinos">'+tab('Rotinas','training-tab','routines',trainingTab)+tab('Biblioteca','training-tab','library',trainingTab)+'</div>'+
-    (trainingTab==='library'?libraryPanel(groups,gears):
+    '<div class="tabs" aria-label="Seções de treinos">'+tab('Rotinas','training-tab','routines',trainingTab)+tab('Planos por objetivo','training-tab','plans',trainingTab)+tab('Biblioteca','training-tab','library',trainingTab)+'</div>'+
+    (trainingTab==='plans'?plansPanel():trainingTab==='library'?libraryPanel(groups,gears):
       (d.active?'<div class="card title-row"><div><h3>Sessão em andamento</h3><p class="small">'+esc(d.active.name)+'</p></div>'+btn('Retomar treino','resume',{symbol:'play'})+'</div>':'')+
       '<h2 class="section-title">Minhas rotinas</h2>'+(d.routines.length?'<div class="routine-grid">'+d.routines.map(r=>routineCard(r,false)).join('')+'</div>':empty('Você ainda não tem rotinas. Crie uma ou personalize um modelo abaixo.'))+
       '<h2 class="section-title">Rotinas de exemplo</h2><div class="routine-grid">'+templates.map(r=>routineCard(r,true)).join('')+'</div>');
@@ -275,13 +327,14 @@ function done(message) { save(); if(dialog.open) dialog.close(); render(); toast
 let routineDraft;
 const numInput = (name,value,min=0,max=999,step='any') => input(name,value,'type="number" inputmode="decimal" min="'+min+'" max="'+max+'" step="'+step+'" required');
 function routineFields() {
-  const r = routineDraft;
+  const r = routineDraft, kg = bodyWeight().kg;
   return field('Nome da rotina',input('name',r.name,'required maxlength="70" placeholder="Ex.: Treino de pernas"'))+
     field('Descrição opcional',input('note',r.note,'maxlength="100" placeholder="Ex.: Pernas e core"'))+
-    '<div class="title-row"><h3>Exercícios</h3></div>'+
-    (r.items.length?r.items.map((item,i)=>'<div class="edit-item"><div class="title-row"><h3>'+exerciseBy(item.exercise).name+'</h3>'+ibtn('close','Remover '+exerciseBy(item.exercise).name,'routine-remove',String(i))+'</div><div class="fields">'+
+    '<div class="title-row"><h3>Exercícios</h3>'+(r.items.length?'<span class="small">'+kcalText(fitness.routineKcal(r,kg))+' no treino</span>':'')+'</div>'+
+    (r.items.length?r.items.map((item,i)=>'<div class="edit-item"><div class="title-row"><div><h3>'+exerciseBy(item.exercise).name+'</h3><p class="small">'+(item.target?'Meta '+esc(item.target)+' · ':'')+kcalText(fitness.itemKcal(item,kg))+'</p></div>'+ibtn('close','Remover '+exerciseBy(item.exercise).name,'routine-remove',String(i))+'</div><div class="fields">'+
       field('Séries',numInput('sets-'+i,item.sets,1,20,1))+field('Repetições',numInput('reps-'+i,item.reps,1,100,1))+
       field('Carga (kg)',numInput('load-'+i,item.load,0,800))+field('Descanso (s)',numInput('rest-'+i,item.rest,0,900,1))+'</div></div>').join(''):empty('Adicione pelo menos um exercício.'))+
+    (r.cardio?'<p class="small">'+icon('fire')+esc(r.cardio.label)+' · '+fmt(r.cardio.minutes)+' min · '+kcalText(fitness.cardioKcal(r.cardio,kg))+'</p>':'')+
     field('Buscar exercício',input('routine-search','','type="search" placeholder="Ex.: agachamento ou tríceps"'))+
     '<div class="line">'+select('exercise',exercises.map(e=>[e.id,e.name+' · '+e.gear]),'','Escolha um exercício')+btn('Adicionar','routine-add',{type:'soft',symbol:'plus'})+'</div>'+
     '<label class="line"><input type="checkbox" name="planned" '+(r.planned?'checked':'')+'> Mostrar na tela Hoje</label>';
@@ -339,7 +392,7 @@ function workoutPage() {
   const item = s.items[s.index], e = exerciseBy(item.exercise), previous = lastLoad(e.id);
   const planned = s.items.reduce((sum,i)=>sum+i.sets,0), completed = s.items.reduce((sum,i)=>sum+i.logs.length,0);
   return '<div class="workout">'+section(e.name,s.name,btn('Sair e salvar','today',{type:'alt'}),'Exercício '+(s.index+1)+' de '+s.items.length)+
-    '<section class="card stack"><div class="title-row"><span class="progress-label">'+completed+' de '+planned+' séries registradas</span><span class="chip">'+e.group+' · '+e.gear+'</span></div>'+
+    '<section class="card stack"><div class="title-row"><span class="progress-label">'+completed+' de '+planned+' séries registradas · '+kcalText(fitness.sessionKcal(s,bodyWeight().kg))+'</span><span class="chip">'+e.group+' · '+e.gear+'</span></div>'+
     '<div class="track"><i style="width:'+completed/planned*100+'%"></i></div>'+movementPanel(e)+
     '<p class="small">'+e.tip+'</p><div class="title-row"><h2>Séries</h2><span class="small">'+(previous==null?'Sem carga anterior':'Última sessão · '+fmt(previous,2)+' kg')+'</span></div>'+
     (item.logs.length?'<div class="list">'+item.logs.map((log,i)=>'<div class="list-entry"><div class="line">'+icon('check')+'<strong>Série '+(i+1)+'</strong></div><span class="small">'+log.reps+' rep · '+fmt(log.load,2)+' kg</span></div>').join('')+'</div>':'')+
@@ -623,7 +676,7 @@ function profilePage() {
     '<div class="stack" id="progress-section"><section class="card stack"><div class="line">'+tile('chart')+'<div><h2>Evolução de cargas</h2><p class="small">Maior carga registrada por sessão</p></div></div>'+
     (logs.length?'<div class="history-select">'+field('Exercício',select('evolution',performed.map(id=>[id,exerciseBy(id).name]),selected))+'</div><div class="list">'+
       logs.reverse().map(log=>'<div class="list-entry"><div><strong>'+fmt(log.load,2)+' kg</strong><p class="small">'+esc(log.name)+'</p></div><span class="small">'+dateFmt(log.date)+'</span></div>').join('')+'</div>':empty('Conclua uma sessão para acompanhar suas cargas.'))+'</section>'+
-    '<section class="card stack"><h2>Histórico de treinos</h2>'+(d.sessions.length?'<div class="list">'+[...d.sessions].reverse().map(s=>'<div class="list-entry"><div><h3>'+esc(s.name)+'</h3><p class="small">'+dateFmt(s.date,{day:'2-digit',month:'2-digit',year:'numeric'})+' · '+s.items.reduce((sum,item)=>sum+item.logs.length,0)+' séries registradas</p></div>'+
+    '<section class="card stack"><h2>Histórico de treinos</h2>'+(d.sessions.length?'<div class="list">'+[...d.sessions].reverse().map(s=>'<div class="list-entry"><div><h3>'+esc(s.name)+'</h3><p class="small">'+dateFmt(s.date,{day:'2-digit',month:'2-digit',year:'numeric'})+' · '+s.items.reduce((sum,item)=>sum+item.logs.length,0)+' séries registradas · '+kcalText(fitness.sessionKcal(s,bodyWeight().kg))+'</p></div>'+
       btn('Ver sessão','session-details',{id:s.id,type:'soft',symbol:'right'})+'</div>').join('')+'</div>':empty('Nenhum treino concluído por aqui.'))+'</section></div></div>';
 }
 function toggleEstimate(form) {
@@ -659,8 +712,9 @@ function weightEditor() {
 function showSession(id) {
   const s=db().sessions.find(x=>x.id===id);
   if(!s) return;
-  openDialog(s.name,'<p class="small">'+dateFmt(s.date,{day:'2-digit',month:'2-digit',year:'numeric'})+'</p>'+
-    s.items.filter(i=>i.logs.length).map(i=>'<div class="edit-item"><h3>'+exerciseBy(i.exercise).name+'</h3><ul style="margin:0;padding-left:20px">'+
+  const kg=bodyWeight().kg;
+  openDialog(s.name,'<p class="small">'+dateFmt(s.date,{day:'2-digit',month:'2-digit',year:'numeric'})+' · '+kcalText(fitness.sessionKcal(s,kg))+' em musculação</p>'+
+    s.items.filter(i=>i.logs.length).map(i=>'<div class="edit-item"><div class="title-row"><h3>'+exerciseBy(i.exercise).name+'</h3><span class="small">'+kcalText(fitness.itemKcal(i,kg,i.logs.length))+'</span></div><ul style="margin:0;padding-left:20px">'+
     i.logs.map((log,n)=>'<li class="small">Série '+(n+1)+' · '+log.reps+' rep · '+fmt(log.load,2)+' kg</li>').join('')+'</ul></div>').join(''));
 }
 
@@ -738,6 +792,12 @@ const handlers = {
   'week-next':()=>{if(weekEnd<today()){weekEnd=shift(weekEnd,7);if(weekEnd>today())weekEnd=today();render();}},
   weight:weightEditor,
   'session-details':showSession,
+  'plan-goal':id=>{
+    const list=currentGoals().filter(goal=>goal!==id);
+    planGoals=list.length<currentGoals().length?list:[...list,id].slice(-2);
+    render();
+  },
+  'plan-use':usePlan,
 };
 function moveExercise(offset) {
   const s=db().active;

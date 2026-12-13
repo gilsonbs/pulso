@@ -22,6 +22,12 @@ Alterações ficam em cache durante falhas de conexão e são reenviadas. Regist
 
 As credenciais temporárias do repositório são fornecidas por Sites e devem permanecer fora dos arquivos. A publicação usa `site-workflow.mjs` e as ferramentas nativas de Sites.
 
+## Planos por objetivo e gasto calórico
+
+`planos.js` reúne cinco planos-base (hipertrofia, emagrecimento, força, resistência e saúde geral) e seis combinações de dois objetivos. Na aba Treinos › Planos por objetivo, o usuário escolhe até dois objetivos; o primeiro define a estrutura. O plano pode ser copiado para Minhas rotinas.
+
+O gasto é estimado com kcal = MET × peso (kg) × tempo (h), em que o tempo de cada exercício é séries × (execução + descanso). Os METs de musculação e circuito vêm do [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise). O peso vem do Perfil ou do último registro; sem ele, o app usa 70 kg. Os valores aparecem nos planos, nas rotinas, no modo treino e no histórico, mas não entram no saldo diário, porque o gasto do Perfil já inclui o fator de atividade.
+
 ## Limites
 
 O catálogo funciona localmente. Descrições são interpretadas por regras e revisadas antes de salvar. Refeições preservam seus valores quando receitas são editadas. Demonstração e registros pessoais ficam separados.
