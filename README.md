@@ -24,7 +24,9 @@ As credenciais temporárias do repositório são fornecidas por Sites e devem pe
 
 ## Planos por objetivo e gasto calórico
 
-`planos.js` reúne cinco planos-base (hipertrofia, emagrecimento, força, resistência e saúde geral) e seis combinações de dois objetivos. Na aba Treinos › Planos por objetivo, o usuário escolhe até dois objetivos; o primeiro define a estrutura. O plano pode ser copiado para Minhas rotinas.
+`planos.js` reúne seis planos-base e seis combinações. Em Treinos › Planos por objetivo, escolha até dois objetivos. A disponibilidade do Perfil define quantos dias da semana ficam ativos, incluindo os dias exclusivos de cardio. Deixar a disponibilidade em branco mantém a semana padrão. Selecionar zero pausa as sugestões.
+
+Cada dia ativo gera uma rotina independente. Mudar a frequência recalcula a sugestão e mantém as rotinas salvas, as sessões e o histórico. Para usar a nova distribuição, adicione o plano atualizado. As atividades de cardio são registradas separadamente das séries.
 
 O plano de perda de gordura abdominal combina circuitos, cardio e um bloco de core. Não existe queima localizada: o resultado depende do déficit calórico.
 

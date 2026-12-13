@@ -49,6 +49,37 @@ assert.equal(plans.walk, 151);
 assert.deepEqual([plans.fixed, plans.flex, plans.rest], [1950, 1585, 1500]);
 assert.ok(plans.week > 1000 && plans.week < 1040, 'Revise o gasto semanal do plano de força.');
 
+const fit = runInNewContext(catalog+'\n'+await read('planos.js')+'\nfitness');
+const ids = new Set(runInNewContext(catalog+'\nexercises.map(e=>e.id)'));
+const goals = fit.goals.map(goal=>goal.id);
+const combinations = goals.flatMap(a=>[[a], ...goals.filter(b=>b!==a).map(b=>[a,b])]);
+for(const selected of combinations){
+  const base=fit.planFor(selected);
+  assert.deepEqual(fit.planFor(selected,'').week,base.week);
+  for(let n=0;n<=7;n++){
+    const plan=fit.planFor(selected,String(n));
+    const slots=fit.schedule(plan), routines=fit.routinesFrom(plan);
+    const context=selected.join('+')+' / '+n;
+    assert.equal(slots.length,7,context);
+    assert.equal(slots.filter(slot=>slot.day||slot.cardio).length,n,context);
+    assert.equal(routines.length,n,context);
+    assert.equal(new Set(routines.map(r=>r.planKey)).size,n,context);
+    for(const r of routines){
+      assert.ok(r.items.length||r.cardio,context);
+      assert.ok(r.items.every(item=>ids.has(item.exercise)&&item.sets>0),context);
+      assert.ok(fit.routineMinutes(r)>0,context);
+    }
+    assert.equal(fit.weekKcal(plan,70),routines.reduce((sum,r)=>sum+fit.routineKcal(r,70),0),context);
+  }
+}
+const six=fit.routinesFrom(fit.planFor(['abdominal','hipertrofia'],6));
+assert.ok(six.every(r=>r.items.length>=5));
+assert.equal(six.filter(r=>r.cardio).length,2);
+assert.ok(six[0].items.some(item=>item.exercise==='inseto'));
+assert.ok(six[3].items.some(item=>item.exercise==='perdigueiro'));
+assert.equal(six.filter(r=>r.items.some(item=>item.exercise==='inseto'||item.exercise==='perdigueiro')).length,2);
+console.log('Disponibilidade semanal validada em',combinations.length*8,'cenários.');
+
 await import('./build.mjs');
 const {default: worker} = await import('../dist/server/index.js');
 const get = path => worker.fetch(new Request(new URL(path,'https://pulso.test')), {});

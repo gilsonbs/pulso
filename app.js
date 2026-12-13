@@ -184,19 +184,24 @@ function dayTarget(d) {
   const t = fitness.dayGoal(g, db().profile.goalMode, d.base, d.moved?.total || 0);
   return t && {...t, g};
 }
-function activityEditor(day) {
-  const draft = {date:day && day<=today() ? day : today(), type:'caminhada-rapida', minutes:30};
-  const preview = () => kcalText(fitness.activityKcal(draft.type,draft.minutes||0,bodyWeight().kg));
+function activityEditor(day,suggested) {
+  const draft = {date:day && day<=today() ? day : today(), type:suggested?'plano':'caminhada-rapida', minutes:suggested?.minutes||30};
+  const calories=(type,minutes)=>type==='plano' && suggested
+    ? fitness.cardioKcal({...suggested,minutes:+minutes},bodyWeight().kg)
+    : fitness.activityKcal(type,minutes,bodyWeight().kg);
+  const choices=fitness.activities.map(a=>[a.id,a.name]);
+  if(suggested)choices.unshift(['plano',suggested.label]);
+  const preview = () => kcalText(calories(draft.type,draft.minutes||0));
   openDialog('Registrar atividade',
     field('Data',dateInput('date',draft.date))+
-    field('Atividade',select('type',fitness.activities.map(a=>[a.id,a.name]),draft.type))+
-    field('Duração (min)',numInput('minutes',draft.minutes,1,600,1))+
+    field('Atividade',select('type',choices,draft.type))+
+    field('Duração (min)',numInput('minutes',draft.minutes,1,600,0.5))+
     '<div class="balance-strip"><div><strong style="font-size:13px">Gasto estimado</strong><p class="small">'+esc(weightNote(bodyWeight()))+'</p></div><strong id="activity-kcal">'+preview()+'</strong></div>'+
     '<p class="small">'+(!tracking()?'Para somar ao gasto do dia, ative essa opção no Perfil.':db().profile.goalMode==='flex'?'Soma ao gasto do dia, e metade entra na meta de ingestão.':'Soma ao gasto do dia. A meta de ingestão continua fixa, e o exercício aumenta o déficit.')+'</p>',
     'Salvar atividade',values=>{
       const date=values.get('date'), type=values.get('type'), minutes=+values.get('minutes');
       if(!date || date>today() || !(minutes>0)) return error('Informe a data e a duração.');
-      activityList().push({id:uid(),date,type,minutes,kcal:Math.round(fitness.activityKcal(type,minutes,bodyWeight().kg))});
+      activityList().push({id:uid(),date,type,minutes,...(type==='plano'?{label:suggested.label}:{}),kcal:Math.round(calories(type,minutes))});
       done('Atividade registrada.');
     },node=>{
       if(node.name==='type') draft.type=node.value;
@@ -222,7 +227,7 @@ function energyCard(d,shortcut=false) {
     (()=>{const t=dayTarget(d);if(!t)return '';
       const left=t.kcal-(d.intake||0);
       return '<div class="balance-strip"><div><strong style="font-size:13px">Meta de ingestão</strong><p class="small">'+fmt(Math.round(t.kcal))+' kcal · '+(t.mode==='flex'?'flexível, com '+fmt(Math.round(t.extra))+' kcal de exercício':'meta fixa')+' · '+fmt(t.g.weekly,2)+' kg por semana</p></div><strong>'+(left>=0?'Restam '+fmt(Math.round(left)):'Acima '+fmt(Math.round(-left)))+' kcal</strong></div>';})()+
-    (d.moved?.list.length?'<div class="list">'+d.moved.list.map(a=>'<div class="list-entry"><div><strong>'+esc(fitness.activities.find(x=>x.id===a.type)?.name||'Atividade')+'</strong><p class="small">'+fmt(a.minutes)+' min · '+kcalText(a.kcal)+'</p></div>'+ibtn('close','Remover atividade','activity-remove',a.id)+'</div>').join('')+'</div>':'')+
+    (d.moved?.list.length?'<div class="list">'+d.moved.list.map(a=>'<div class="list-entry"><div><strong>'+esc(a.label||fitness.activities.find(x=>x.id===a.type)?.name||'Atividade')+'</strong><p class="small">'+fmt(a.minutes)+' min · '+kcalText(a.kcal)+'</p></div>'+ibtn('close','Remover atividade','activity-remove',a.id)+'</div>').join('')+'</div>':'')+
     '<div class="row">'+btn('Registrar atividade','activity-new',{type:'soft',symbol:'plus',id:d.day})+'</div>'+
     (shortcut?btn('Registrar refeição','meal-new',{type:'alt',symbol:'plus'}):'<p class="small">'+(tracking()?'Gasto de repouso pela equação de Mifflin–St Jeor × 1,2 (sedentário), somado aos treinos e atividades registrados no dia.':'Gasto de repouso pela equação de Mifflin–St Jeor × fator de atividade. O fator já inclui a atividade física.')+' <a href="'+MIFFLIN+'" target="_blank" rel="noopener">Ver equação</a></p>')+'</section>';
 }
@@ -247,7 +252,7 @@ function installHint() {
 function todayPage() {
   const d = db(), active = d.active, routine = d.routines.find(r=>r.id===d.plan);
   const work = active || routine;
-  const min = work ? Math.max(5,Math.round(work.items.reduce((sum,i)=>sum+i.sets*(i.rest+40),0)/60/5)*5) : 0;
+  const min = work ? Math.round(fitness.routineMinutes(work)) : 0;
   const count = work?.items.length;
   const finished = active?.items.reduce((sum,i)=>sum+i.logs.length,0);
   const w = week(today());
@@ -257,8 +262,8 @@ function todayPage() {
     icon('sun')+esc(dateFmt(today(),{weekday:'long',day:'numeric',month:'long'}).replace(',',' ·')))+'</div>'+
     installHint()+'<div class="grid"><section class="hero"><span class="chip">'+icon('dumbbell')+(active?'Treino em andamento':routine?'Treino planejado':'Seu próximo treino')+'</span>'+
     '<h2>'+esc(work?.name || 'Monte seu treino')+'</h2><p>'+esc(active?'Seu progresso fica salvo a cada série.':routine?.note || (routine?'Sua rotina selecionada':'Crie uma rotina ou escolha um modelo.'))+'</p>'+
-    (work?'<div class="meta"><span class="line">'+icon('layers')+count+' exercícios</span><span class="line">'+icon(active?'check':'clock')+(active?finished+' séries registradas':'~'+min+' min')+'</span></div>':'<div class="meta"></div>')+
-    btn(active?'Retomar treino':routine?'Iniciar treino':'Ver rotinas',active?'resume':routine?'start':'training',{type:'lime',symbol:active||routine?'play':'arrow',id:routine?.id})+
+    (work?'<div class="meta"><span class="line">'+icon('layers')+(count?count+' exercícios':'Cardio')+'</span><span class="line">'+icon(active?'check':'clock')+(active?finished+' séries registradas':'~'+min+' min')+'</span></div>':'<div class="meta"></div>')+
+    btn(active?'Retomar treino':routine?(count?'Iniciar treino':'Registrar cardio'):'Ver rotinas',active?'resume':routine?'start':'training',{type:'lime',symbol:active||routine?'play':'arrow',id:routine?.id})+
     '</section>'+energyCard(daily(today()),true)+'</div>'+
     '<div class="grid lower"><section class="card week"><div class="title-row"><div><h2>Sua semana</h2><p class="small">'+w.adequate.length+' de 7 dias com registros suficientes</p></div>'+btn('Ver saldo semanal','weekly',{type:'link',symbol:'arrow'})+'</div>'+chart(w)+'</section>'+
     '<section class="card"><h2>Acesso rápido</h2>'+shortcut('dumbbell','Biblioteca de exercícios','Filtre por músculo e equipamento','library')+
@@ -317,9 +322,9 @@ function previewExercise(id) {
 function routineCard(r,example) {
   const planned = db().plan===r.id;
   return '<article class="card routine"><div class="title-row">'+tile('dumbbell')+(example||planned?'<span class="chip">'+(example?'Modelo':'Planejado')+'</span>':'')+'</div>'+
-    '<h3>'+esc(r.name)+'</h3><p class="small">'+esc(r.note||r.items.slice(0,3).map(i=>exerciseBy(i.exercise).name).join(', '))+'</p><p class="small">'+r.items.length+' exercícios · '+r.items.reduce((sum,item)=>sum+item.sets,0)+' séries'+(r.cardio?' + cardio':'')+' · '+kcalText(fitness.routineKcal(r,bodyWeight().kg))+'</p>'+
+    '<h3>'+esc(r.name)+'</h3><p class="small">'+esc(r.note||r.items.slice(0,3).map(i=>exerciseBy(i.exercise).name).join(', '))+'</p><p class="small">'+(r.items.length?r.items.length+' exercícios · '+r.items.reduce((sum,item)=>sum+item.sets,0)+' séries':'')+(r.cardio?(r.items.length?' + ':'')+esc(r.cardio.label)+' · '+fmt(r.cardio.minutes)+' min':'')+' · '+kcalText(fitness.routineKcal(r,bodyWeight().kg))+'</p>'+
     '<div class="row">'+(example?btn('Usar modelo','routine-template',{id:r.id,type:'soft',symbol:'copy'}):
-      btn('Iniciar','start',{id:r.id,symbol:'play'})+ibtn('edit','Editar '+r.name,'routine-edit',r.id)+ibtn('copy','Duplicar '+r.name,'routine-copy',r.id)+
+      btn(r.items.length?'Iniciar':'Registrar cardio','start',{id:r.id,symbol:'play'})+(r.items.length&&r.cardio?btn('Registrar cardio','routine-cardio',{type:'soft',id:r.id}):'')+ibtn('edit','Editar '+r.name,'routine-edit',r.id)+ibtn('copy','Duplicar '+r.name,'routine-copy',r.id)+
       (planned?'':btn('Planejar','routine-plan',{id:r.id,type:'alt'})))+'</div></article>';
 }
 function currentGoals() {
@@ -327,37 +332,65 @@ function currentGoals() {
   const goal=fitness.goals.find(g=>g.profile===db().profile.goal);
   return goal?[goal.id]:[];
 }
+function weeklyPlan() {
+  return fitness.planFor(currentGoals(),db().profile.frequency);
+}
+function frequencyInput(current) {
+  const options=Array.from({length:8},(_,n)=>[n,n===0?'0 dias · Pausar planos':n===1?'1 dia por semana':n+' dias por semana']);
+  return select('frequency',options,current,'Usar a semana padrão');
+}
+function frequencyEditor() {
+  const current=db().profile.frequency;
+
+  openDialog('Disponibilidade semanal',
+    field('Dias disponíveis',frequencyInput(current))+
+    '<p class="small">Esta escolha fica salva no Perfil. As rotinas já adicionadas e o histórico serão mantidos.</p>',
+    'Salvar no Perfil',values=>{
+      db().profile.frequency=values.get('frequency');
+      done('Disponibilidade atualizada.');
+    });
+}
 function plansPanel() {
-  const selected=currentGoals(), plan=fitness.planFor(selected), w=bodyWeight();
+  const selected=currentGoals(), plan=weeklyPlan(), w=bodyWeight();
   const name=id=>fitness.goals.find(g=>g.id===id)?.name;
+  const frequency=db().profile.frequency;
+  const paused=frequency==='0'||frequency===0;
+  const label=paused?'Planos pausados':frequency?(+frequency===1?'1 dia por semana':frequency+' dias por semana'):'Semana padrão';
   let body=empty('Escolha um objetivo para ver o plano recomendado.');
-  if(plan) {
-    const slots=fitness.schedule(plan), shown=new Set();
-    const dayKcal=slot=>(slot.day?fitness.routineKcal({items:slot.day.items},w.kg):0)+fitness.cardioKcal(slot.cardio,w.kg);
-    const slotLabel=slot=>slot.day?slot.day.name+(slot.cardio?' + '+slot.cardio.label.toLowerCase()+' '+fmt(slot.cardio.minutes)+' min':''):slot.cardio?slot.cardio.label+' · '+fmt(slot.cardio.minutes)+' min':'Descanso';
-    body='<div class="title-row"><div><h3>'+esc(plan.name)+'</h3><p class="small">'+esc(plan.goals.map(name).join(' + '))+'</p></div><span class="chip">'+icon('fire')+kcalText(fitness.weekKcal(plan,w.kg))+'/semana</span></div>'+
-      '<p class="small">'+esc(plan.note)+(plan.focus?' Depois, siga o plano de '+esc(name(plan.focus))+'.':'')+(plan.core?' Para a gordura abdominal, siga a meta de calorias do Perfil e inclua um bloco de core (prancha, elevação de pernas e dead bug) no fim de 2–3 treinos por semana.':'')+'</p>'+
-      '<div class="list">'+slots.map(slot=>'<div class="list-entry"><div><strong>'+slot.weekday+'</strong> <span class="small">'+esc(slotLabel(slot))+'</span></div>'+
-        '<span class="small">'+(slot.day||slot.cardio?kcalText(dayKcal(slot)):'—')+'</span></div>').join('')+'</div>'+
-      slots.filter(slot=>slot.day&&!shown.has(slot.dayId)&&shown.add(slot.dayId)).map(slot=>{
-        const d=slot.day;
-        return '<details class="edit-item plan-day"><summary><strong>'+esc(d.name)+'</strong> <span class="small">'+esc(d.note)+' · '+fmt(fitness.routineMinutes({items:d.items}))+' min · '+kcalText(fitness.routineKcal({items:d.items},w.kg))+'</span></summary>'+
-          '<div class="table-scroll"><table><thead><tr><th>Exercício</th><th>Séries</th><th>Reps</th><th>kcal</th><th>Descanso</th></tr></thead><tbody>'+
-          d.items.map(item=>'<tr><td>'+esc(exerciseBy(item.exercise).name)+'</td><td>'+item.sets+'</td><td>'+esc(item.target)+'</td><td>'+fmt(Math.round(fitness.itemKcal(item,w.kg)))+'</td><td>'+item.rest+' s</td></tr>').join('')+
-          (d.cardio?'<tr><td>'+esc(d.cardio.label)+'</td><td>—</td><td>'+fmt(d.cardio.minutes)+' min</td><td>'+fmt(Math.round(fitness.cardioKcal(d.cardio,w.kg)))+'</td><td>—</td></tr>':'')+
-          '</tbody></table></div></details>';
-      }).join('')+
+  if(paused)body=empty('Você informou 0 dias disponíveis. Altere a disponibilidade para montar sua semana.');
+  else if(plan) {
+    const slots=fitness.schedule(plan), active=slots.filter(s=>s.day||s.cardio);
+    const count=active.length;
+    const note=plan.frequency===null?plan.note:
+      count+(count===1?' dia de treino':' dias de treino')+' · '+(7-count)+(count===6?' dia de descanso.':' dias de descanso.');
+    body='<div class="title-row"><div><h3>'+esc(plan.name)+'</h3><p class="small">'+esc(selected.map(name).join(' + '))+'</p></div><span class="chip">'+icon('fire')+kcalText(fitness.weekKcal(plan,w.kg))+'/semana</span></div>'+
+      '<p class="small">'+esc(note)+(plan.core?' O bloco de core já está incluído nos exercícios.':'')+'</p>'+
+      '<div class="week-plan">'+slots.map(({day,cardio,weekday})=>{
+        if(!day&&!cardio)return '<div class="rest-day"><strong>'+weekday+'</strong>Descanso</div>';
+        const r={items:day?.items||[],cardio};
+        const duration=Math.round(fitness.routineMinutes(r));
+        const row=day?.name||cardio.label;
+        return '<details class="plan-day"><summary><strong>'+weekday+'</strong><span><b>'+esc(row)+'</b>'+
+          '<small>'+(day?esc(day.note)+'<br>':'')+(cardio&&day?esc(cardio.label)+' · '+fmt(cardio.minutes)+' min<br>':'')+
+          duration+' min · '+kcalText(fitness.routineKcal(r,w.kg))+'</small></span></summary>'+
+          (day?'<div class="table-scroll"><table><thead><tr><th>Exercício</th><th>Séries</th><th>Reps</th><th>kcal</th><th>Descanso</th></tr></thead><tbody>'+
+          day.items.map(item=>'<tr><td>'+esc(exerciseBy(item.exercise).name)+'</td><td>'+item.sets+'</td><td>'+esc(item.target)+'</td><td>'+fmt(Math.round(fitness.itemKcal(item,w.kg)))+'</td><td>'+item.rest+' s</td></tr>').join('')+
+          '</tbody></table></div>':'')+
+          (cardio?'<p class="small">'+esc(cardio.label)+' · '+fmt(cardio.minutes)+' min · '+kcalText(fitness.cardioKcal(cardio,w.kg))+'</p>':'')+
+          '</details>';
+      }).join('')+'</div>'+
       btn('Adicionar rotinas deste plano','plan-use',{id:plan.id,symbol:'plus'});
   }
-  return '<section class="card stack plans"><div><h2>Planos por objetivo</h2><p class="small">Escolha até dois objetivos. O primeiro define a estrutura do treino.</p></div>'+
+  return '<section class="card stack plans"><div><h2>Planos por objetivo</h2><p class="small">Escolha até dois objetivos para combinar na sua semana.</p></div>'+
     '<div class="tabs" aria-label="Objetivos">'+fitness.goals.map(g=>'<button type="button" data-action="plan-goal" data-id="'+g.id+'" aria-pressed="'+selected.includes(g.id)+'">'+(selected.indexOf(g.id)===0&&selected.length>1?'1º · ':'')+esc(g.name)+'</button>').join('')+'</div>'+
+    '<div class="plan-frequency"><div><small>Disponibilidade no Perfil</small><strong>'+esc(label)+'</strong></div>'+btn('Alterar','plan-frequency',{type:'alt'})+'</div>'+
     body+'<p class="small">Gasto estimado '+esc(weightNote(w))+'. kcal = MET × peso × tempo, com margem de 20–30%. '+(tracking()?'As séries registradas nos treinos somam ao gasto do dia.':'O gasto diário do Perfil já inclui o fator de atividade, então estes valores não entram no saldo.')+' <a href="'+fitness.COMPENDIUM+'" target="_blank" rel="noopener">Valores de MET</a></p></section>';
 }
 function usePlan(id) {
-  const plan=fitness.plans.find(p=>p.id===id);
-  if(!plan) return;
-  const d=db(), names=new Set(d.routines.map(r=>r.name));
-  const added=fitness.routinesFrom(plan).filter(r=>!names.has(r.name)).map(r=>({...r,id:uid()}));
+  const plan=weeklyPlan();
+  if(!plan || plan.id!==id || plan.frequency===0) return;
+  const d=db(), keys=new Set(d.routines.map(r=>r.planKey));
+  const added=fitness.routinesFrom(plan).filter(r=>!keys.has(r.planKey)).map(r=>({...r,id:uid()}));
   if(!added.length) return toast('As rotinas deste plano já estão em Minhas rotinas.');
   d.routines.push(...added);
   if(!d.plan) d.plan=added[0].id;
@@ -399,7 +432,7 @@ function routineFields() {
     '<div class="title-row"><h3>Exercícios</h3>'+(r.items.length?'<span class="small">'+kcalText(fitness.routineKcal(r,kg))+' no treino</span>':'')+'</div>'+
     (r.items.length?r.items.map((item,i)=>'<div class="edit-item"><div class="title-row"><div><h3>'+exerciseBy(item.exercise).name+'</h3><p class="small">'+(item.target?'Meta '+esc(item.target)+' · ':'')+kcalText(fitness.itemKcal(item,kg))+'</p></div>'+ibtn('close','Remover '+exerciseBy(item.exercise).name,'routine-remove',String(i))+'</div><div class="fields">'+
       field('Séries',numInput('sets-'+i,item.sets,1,20,1))+field('Repetições',numInput('reps-'+i,item.reps,1,100,1))+
-      field('Carga (kg)',numInput('load-'+i,item.load,0,800))+field('Descanso (s)',numInput('rest-'+i,item.rest,0,900,1))+'</div></div>').join(''):empty('Adicione pelo menos um exercício.'))+
+      field('Carga (kg)',numInput('load-'+i,item.load,0,800))+field('Descanso (s)',numInput('rest-'+i,item.rest,0,900,1))+'</div></div>').join(''):(r.cardio?'':empty('Adicione pelo menos um exercício.')))+
     (r.cardio?'<p class="small">'+icon('fire')+esc(r.cardio.label)+' · '+fmt(r.cardio.minutes)+' min · '+kcalText(fitness.cardioKcal(r.cardio,kg))+'</p>':'')+
     field('Buscar exercício',input('routine-search','','type="search" placeholder="Ex.: agachamento ou tríceps"'))+
     '<div class="line">'+select('exercise',exercises.map(e=>[e.id,e.name+' · '+e.gear]),'','Escolha um exercício')+btn('Adicionar','routine-add',{type:'soft',symbol:'plus'})+'</div>'+
@@ -415,6 +448,7 @@ function editRoutine(id,kind,firstExercise) {
   if (id && !source) return;
   routineDraft = source ? clone(source) : {name:'',note:'',items:[]};
   if(firstExercise) routineDraft.items.push({exercise:firstExercise,sets:3,reps:10,load:0,rest:60});
+  if (kind==='copy') delete routineDraft.planKey;
   if (kind==='copy') routineDraft.name = (routineDraft.name.slice(0,62)+' (cópia)');
   if (kind!=='edit') routineDraft.id = uid();
   routineDraft.planned = db().plan===routineDraft.id || !db().plan;
@@ -422,7 +456,7 @@ function editRoutine(id,kind,firstExercise) {
     keepRoutine();
     const {planned,...r} = routineDraft;
     r.name = r.name.trim(); r.note = r.note.trim();
-    if (!r.name || !r.items.length) return error('Informe o nome e adicione pelo menos um exercício.');
+    if (!r.name || (!r.items.length&&!r.cardio)) return error('Informe o nome e adicione pelo menos um exercício.');
     r.items = r.items.map(item=>({...item,sets:+item.sets,reps:+item.reps,load:+item.load,rest:+item.rest}));
     const d = db(), index = d.routines.findIndex(item=>item.id===r.id);
     if (index<0) d.routines.push(r); else d.routines[index]=r;
@@ -433,13 +467,15 @@ function editRoutine(id,kind,firstExercise) {
   });
 }
 function startSession(id) {
+  const routine = db().routines.find(item=>item.id===id);
+  if(routine?.cardio && !routine.items.length) return activityEditor(today(),routine.cardio);
   if (db().active) {
     if (db().active.routineId===id) return go('workout');
     return openDialog('Você tem um treino em andamento','<p>Conclua a sessão em aberto para iniciar outra rotina.</p>','Retomar treino',()=>{
       dialog.close(); go('workout');
     });
   }
-  const r = db().routines.find(item=>item.id===id);
+  const r = routine;
   if (!r) return;
   db().active = {id:uid(),routineId:r.id,name:r.name,date:today(),index:0,restUntil:0,items:r.items.map(item=>({...item,logs:[],currentLoad:item.load,currentReps:item.reps}))};
   save();
@@ -728,7 +764,7 @@ function profilePage() {
     field('Identificação',select('identity',['Homem','Mulher'],p.identity,'Prefiro não informar'))+
     field('Objetivo',select('goal',['Ganhar força','Ganhar massa muscular','Melhorar condicionamento','Manter peso','Reduzir peso','Perder gordura abdominal'],p.goal,'Selecione'))+
     field('Experiência',select('experience',['Iniciante','Intermediário','Avançado'],p.experience,'Selecione'))+
-    field('Disponibilidade semanal',input('frequency',p.frequency,'type="number" min="0" max="7" placeholder="Dias por semana"'))+'</div>'+
+    field('Disponibilidade semanal',frequencyInput(p.frequency))+'</div>'+
     '<fieldset style="border:1px solid var(--line);border-radius:10px"><legend class="small">Equipamentos</legend><div class="row">'+gearOptions.map(g=>'<label class="line small"><input type="checkbox" name="gear" value="'+esc(g)+'" '+(p.gear.includes(g)?'checked':'')+'>'+g+'</label>').join('')+'</div></fieldset>'+
     '<label class="line"><input type="checkbox" name="estimate" '+(p.estimate?'checked':'')+'> Estimar gasto energético</label>'+
     '<div class="stack" id="estimate-fields" '+(!p.estimate?'hidden':'')+'><p class="small">Use os dados para estimar o gasto de repouso de adultos de 19 a 78 anos e aplicar o fator de atividade diária.</p><div class="fields">'+
@@ -775,6 +811,7 @@ function profileSave(form) {
     db().estimates=db().estimates.filter(item=>item.date!==today());
     db().estimates.push({date:today(),kcal,...(kcal!=null?{base:Math.round(kcal*1.2/p.activity)}:{})});
   }
+  if(p.goal!==db().profile.goal) planGoals=null;
   db().profile=p;
   save();render();toast('Perfil salvo.');
 }
@@ -803,13 +840,17 @@ const handlers = {
   mode:()=>openDialog('Espaço de dados','<p>Os dados ficam salvos neste navegador. A demonstração tem rotinas, sessões e refeições fictícias, separadas dos seus dados pessoais.</p>',
     state.mode==='demo'?'Usar meus dados':'Abrir demonstração',()=>{
       state.mode=state.mode==='demo'?'personal':'demo';
-      selectedDay=weekEnd=today();foodTab='diary';trainingTab='routines';evolution='';
+      selectedDay=weekEnd=today();foodTab='diary';trainingTab='routines';planGoals=null;evolution='';
       dialog.close();save();go('today');
     }),
   close:()=>dialog.close(),
   library:()=>{trainingTab='library';go('training');},
   progress:()=>{go('profile');$('#progress-section').scrollIntoView({block:'start'});},
   weekly:()=>{foodTab='weekly';weekEnd=today();go('nutrition');},
+  'routine-cardio':id=>{
+    const cardio=db().routines.find(r=>r.id===id)?.cardio;
+    if(cardio)activityEditor(today(),cardio);
+  },
   'training-tab':id=>{trainingTab=id;render();},
   'food-tab':id=>{foodTab=id;render();},
   'routine-new':()=>editRoutine('','new'),
@@ -875,6 +916,7 @@ const handlers = {
     render();
   },
   'plan-use':usePlan,
+  'plan-frequency':frequencyEditor,
   'activity-new':activityEditor,
   'install-hint-close':()=>{try{localStorage.setItem('pulso-install-hint','1');}catch{} render();},
   'activity-remove':id=>{db().activities=activityList().filter(a=>a.id!==id);save();render();toast('Atividade removida.');},

@@ -134,12 +134,12 @@ const fitness = (() => {
       week:['fL1','z2','fU1','intervals','fU2',null,null]}
   ];
 
-  function planFor(selected) {
+  function basePlan(selected) {
     if (!selected.length) return null;
     if (selected.includes('abdominal')) {
       const other = selected.find(id => id !== 'abdominal' && id !== 'emagrecimento');
       if (!other) return plans.find(p => p.id === 'abdominal');
-      const base = planFor(selected.map(id => id === 'abdominal' ? 'emagrecimento' : id));
+      const base = basePlan(selected.map(id => id === 'abdominal' ? 'emagrecimento' : id));
       return {...base, goals:[...new Set(selected)], core:true};
     }
     const list = selected.filter(id => id !== 'saude');
@@ -147,31 +147,102 @@ const fitness = (() => {
     const match = plans.find(p => p.goals.length === list.length && list.every(id => p.goals.includes(id)));
     return match || plans.find(p => p.id === list[0]);
   }
+  // Os blocos reutilizam as prescrições de séries, repetições e descanso do catálogo.
+  const defaultItems=Object.values(days).flatMap(day=>day.items);
+  const block = (name,note,ids) => ({
+    name, note, items:ids.map(id=>defaultItems.find(item=>item.exercise===id))
+  });
+  Object.assign(days,{
+    totalA:block('Corpo inteiro A','Agachamento, empurrar e puxar',['agacha','supino','remada','mesa-flexora','lateral']),
+    totalB:block('Corpo inteiro B','Quadril, ombros e costas',['stiff','inclinado','puxada-neutra','leg-press','ombro','rosca']),
+    totalC:block('Corpo inteiro C','Pernas e superiores',['bulgaro','chest','serrote','hip-thrust','face-pull','corda']),
+    fortes:block('Força geral','Agachamento, supino e remada',['agacha','supino','remada','mesa-flexora']),
+    emp1:block('Empurrar A','Peito, ombros e tríceps',['supino','inclinado','ombro','lateral','corda']),
+    pux1:block('Puxar A','Costas e bíceps',['barra-fixa','remada','baixa','face-pull','rosca-b']),
+    per1:block('Pernas A','Quadríceps e panturrilhas',['agacha','leg-press','extensora','mesa-flexora','panturrilha']),
+    emp2:block('Empurrar B','Ombros, peito e tríceps',['inclinado-b','chest','ombro-maquina','lateral','frances']),
+    pux2:block('Puxar B','Costas e braços',['puxada-neutra','serrote','pulldown','face-pull','martelo']),
+    per2:block('Pernas B','Posteriores e glúteos',['stiff','bulgaro','hip-thrust','abdutora','panturrilha-h'])
+  });
+  // Índices dos dias ativos, de segunda (0) a domingo (6).
+  const spacing=[[],[0],[0,3],[0,2,4],[0,1,3,4],[0,1,2,3,4],[0,1,2,3,4,5],[0,1,2,3,4,5,6]];
+  const volume=[
+    [],['totalA'],['totalA','totalB'],['totalA','totalB','totalC'],
+    ['hD','hC','hD','hE'],['hA','hB','hC','hD','hE'],
+    ['emp1','pux1','per1','emp2','pux2','per2']
+  ];
+  const strength=[
+    [],['fortes'],['fL1','fU1'],['fL1','fU1','totalB'],['fL1','fU1','fL2','fU2'],
+    ['fL1','fU1','walk30','fL2','fU2'],['fL1','fU1','walk30','fL2','fU2','leve']
+  ];
+  function alternating(n,work,aerobic) {
+    const [a,b,c]=work, [x,y,z]=aerobic;
+    return [[],[a],[a,b],[a,b,c],[a,x,b,y],[a,x,b,y,c],[a,x,b,y,c,z]][n];
+  }
+  function split(id,n) {
+    if(n===0) return [];
+    if(n===7) return [...split(id,6),'walk30'];
+    switch(id){
+      case 'hipertrofia': return volume[n];
+      case 'recomposicao': return volume[n].map((day,i)=>{
+        const cardioDays=[[],[0],[0,1],[0,2],[0,1,2],[0,3,4],[1,4]][n];
+        return cardioDays.includes(i)?[day,n>=5?'leve':'cont25']:day;
+      });
+      case 'forca': return strength[n];
+      case 'powerbuilding': return n<4?strength[n]:
+        ['fL1','fU1',...(n>=5?['walk30']:[]),'hE','hD',...(n===6?['leve']:[])];
+      case 'cutting':
+      case 'forca-resistencia': return strength[n].map((day,i)=>{
+        if(day==='walk30') return 'z230';
+        if(day==='leve') return id==='cutting'?'walk30':'z2';
+        return i===1 || n===1 ? [day,'z230'] : day;
+      });
+      case 'saude': return alternating(n,['iF','iF','iF'],['walk30','walk30','leve']);
+      case 'emagrecimento': return alternating(n,['eA','eB','eA'],['cont','hiit','walk']);
+      case 'abdominal': return alternating(n,['abA','abB','abC'],['cont','walk30','leve']);
+      case 'metabolico': return alternating(n,['eA','rC','eB'],['cont','walk30','walk']);
+      case 'resistencia': return alternating(n,['rC','rC','rC'],['z2','intervals','walk']);
+      case 'hibrido': return n<4?volume[n].map(day=>[day,'leve']):
+        ['hA','z230','hB',...(n>=5?['intervals']:[]),'hC',...(n===6?['walk30']:[])];
+      default: throw new Error('Plano sem distribuição semanal');
+    }
+  }
+  function planFor(selected,frequency) {
+    const base=basePlan(selected);
+    if(!base)return null;
+    const configured=frequency!=='' && frequency!=null && Number.isInteger(+frequency) && +frequency>=0 && +frequency<=7;
+    if(!configured)return {...base,frequency:null};
+    const n=+frequency, entries=split(base.id,n),week=Array(7).fill(null);
+    spacing[n].forEach((index,i)=>week[index]=entries[i]);
+    return {...base,goals:selected.slice(),frequency:n,week};
+  }
   function schedule(plan) {
+    let blocks=0,lastCore=-Infinity;
     return plan.week.map((entry, i) => {
       const parts = entry == null ? [] : Array.isArray(entry) ? entry : [entry];
-      const day = parts.map(id => days[id]).find(Boolean);
+      const dayId=parts.find(id=>days[id]);
+      let day=days[dayId];
       const extra = parts.map(id => sessions[id]).find(Boolean);
-      return {weekday:weekDays[i], dayId:parts.find(id => days[id]), day, cardio:extra || day?.cardio || null};
+      if(plan.core && day && blocks<2 && i-lastCore>=(plan.frequency>=5?3:2)){
+        const ids=blocks===0?['prancha-toque','inseto']:['abdominal','perdigueiro'];
+        const core=block('','',ids).items.filter(item=>!day.items.some(ex=>ex.exercise===item.exercise));
+        day={...day,name:day.name+' + core',items:[...day.items,...core]};
+        lastCore=i;blocks++;
+      }
+      return {weekday:weekDays[i],dayId,day,cardio:extra || day?.cardio || null};
     });
   }
   function weekKcal(plan, weight) {
-    return schedule(plan).reduce((sum, slot) => sum + (slot.day ? routineKcal({items:slot.day.items}, weight) : 0) + cardioKcal(slot.cardio, weight), 0);
+    return schedule(plan).reduce((sum, slot) => sum + routineKcal({items:slot.day?.items||[],cardio:slot.cardio},weight),0);
   }
   function routinesFrom(plan) {
-    const letters = 'ABCDEFG';
-    const seen = new Map();
-    for (const slot of schedule(plan)) {
-      if (!slot.day) continue;
-      const key = slot.dayId + '|' + (slot.cardio?.label || '');
-      if (!seen.has(key)) seen.set(key, {slot, weekdays:[]});
-      seen.get(key).weekdays.push(slot.weekday);
-    }
-    return [...seen.values()].map(({slot, weekdays}, i) => ({
-      name:plan.name+' · '+letters[i]+' · '+slot.day.name,
-      note:slot.day.note+' · '+weekdays.join(', '),
-      items:slot.day.items.map(item => ({...item})),
-      ...(slot.cardio ? {cardio:{...slot.cardio}} : {})
+    const active=schedule(plan).filter(slot=>slot.day||slot.cardio);
+    return active.map(({weekday,day,cardio})=>({
+      planKey:[plan.id,plan.core?'core':'base',plan.frequency??'padrao',weekday].join('/'),
+      name:plan.name+' · '+(plan.frequency===null?'':active.length+'× · ')+weekday+' · '+(day?.name||'Cardio'),
+      note:weekday+' · '+(day?.note||cardio.label)+' · '+active.length+(active.length===1?' dia/semana':' dias/semana'),
+      items:(day?.items||[]).map(item=>({...item})),
+      ...(cardio?{cardio:{...cardio}}:{})
     }));
   }
 
