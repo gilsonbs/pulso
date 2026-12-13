@@ -11,6 +11,7 @@ function cloudCache() {
   } catch { cloud.status='Sem espaço no navegador. Mantenha esta aba aberta até sincronizar.'; }
 }
 function cloudPaint() {
+  if(cloud.local) return;
   let banner=$('#cloud-status');
   if (!banner) {
     banner=document.createElement('div'); banner.id='cloud-status'; banner.className='cloud-banner shell';
@@ -113,7 +114,12 @@ async function cloudBoot() {
   $('#main').inert=true;cloudPaint();
   try {
     const response=await fetch('/api/account',{cache:'no-store'});
-    if(response.status===404 && ['localhost','127.0.0.1'].includes(location.hostname)) {$('#cloud-status').remove();return;}
+    if(response.status===404 && ['localhost','127.0.0.1'].includes(location.hostname)) {
+      cloud.local=true;
+      $('#main').inert=false;
+      $('#cloud-status').remove();
+      return;
+    }
     if(!response.ok) throw new Error('Entre na sua conta para acessar seus registros.');
     cloud.user=await response.json();
     let cached;

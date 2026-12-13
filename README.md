@@ -16,6 +16,12 @@ As credenciais temporárias do repositório são fornecidas por Sites e devem pe
 
 ## Limites
 
-Base local inicial TACO/TBCA, interpretação de descrições por regras e animações esquemáticas. Refeições preservam seus valores quando receitas são editadas. Demonstração e registros pessoais ficam separados.
+O catálogo funciona localmente. Descrições são interpretadas por regras e revisadas antes de salvar. Refeições preservam seus valores quando receitas são editadas. Demonstração e registros pessoais ficam separados.
+
+## Fontes de alimentos
+
+Os identificadores iniciados por t e número em alimentos.js vêm da [TACO, 4ª edição, NEPA/Unicamp](https://nepa.unicamp.br/wp-content/uploads/sites/27/2023/10/taco_4_edicao_ampliada_e_revisada.pdf), pelo [CSV de Fabio Brolesi](https://github.com/brolesi/taco). Os iniciados por p e número usam o código do alimento e o preparo da POF 2008–2009. Os arquivos originais do [IBGE](https://ftp.ibge.gov.br/Orcamentos_Familiares/Pesquisa_de_Orcamentos_Familiares_2008_2009/) são tab01.zip e tabelamedidas_bd.zip. As calorias são arredondadas por 100 g da parte comestível. A lista prioriza a TACO quando há nomes equivalentes, aproveitando as medidas do IBGE. As equivalências caseiras são aproximadas.
+
+Itens adicionais usam a [TBCA](https://www.tbca.net.br/), a [medida de pasta de amendoim da Unifesp](https://tabnut.dis.epm.br/index.php/alimento/42291/manteiga-de-amendoim-baixo-teor-de-sodio) e os rótulos [Growth](https://www.gsuplementos.com.br/kit-whey-protein-concentrado-1kg-creatina-monohidratada-250g-sacola-tipo-mochila-preta) e [Integralmedica](https://www.integralmedica.com.br/whey-protein-pure-sache/p).
 
 Os dados do endereço local antigo ficam no navegador daquela origem. Novos registros no endereço publicado são sincronizados pela conta.

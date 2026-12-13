@@ -1,6 +1,11 @@
 :root{color-scheme:light;--bg:#f5f6f2;--paper:#fff;--ink:#19261e;--muted:#5d6b60;--line:#e2e8df;--green:#245b3c;--dark:#142e21;--pale:#edf4e9;--lime:#dcfa9e;--radius:21px;--shadow:0 2px 3px #1d352207;font-family:"DM Sans",system-ui,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+.food-result{flex-wrap:nowrap!important;gap:8px;padding:10px}
+.food-result .btn{flex:none;padding:10px;font-size:14px}
+.meal-item,.dialog-body,.dialog-body>*,.food-result,.meal-item>*{min-width:0}
+.meal-item select{max-width:100%}
+.food-result strong,.meal-item h3{overflow-wrap:anywhere}
 .cloud-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--green);min-height:43px}
 body{margin:0;background:var(--bg);color:var(--ink);padding-bottom:98px}
 button,input,select,textarea{font:inherit}

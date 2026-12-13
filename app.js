@@ -382,34 +382,41 @@ function finishSession() {
   });
 }
 
-const unitLabels = {g:'g',ml:'ml',un:'unidade',colher:'colher de sopa',xicara:'xícara de chá',concha:'concha',fatia:'fatia','porção':'porção'};
 const catalog = (includeRecipes=true) => [...foods,...db().products,...(includeRecipes?db().recipes:[])];
 const energyFor = (food,amount,unit) => food?.units[unit] && Number(amount)>0 ? food.kcal*Number(amount)*food.units[unit]/100 : null;
 function parseFoods(raw) {
-  const measures = '(colher(?:es)?(?: de sopa)?|xicaras?(?: de cha)?|conchas?|fatias?|unidades?|un|gramas?|g|mililitros?|ml|porcoes|porcao)';
-  const aliases = {grama:'g',gramas:'g',mililitro:'ml',mililitros:'ml',unidade:'un',unidades:'un',colheres:'colher',xicaras:'xicara',conchas:'concha',fatias:'fatia',porcoes:'porção',porcao:'porção'};
-  return norm(raw).replace(/\b(ovos|mexidos|cozidos|fritos|paes)\b/g,match=>({ovos:'ovo',mexidos:'mexido',cozidos:'cozido',fritos:'frito',paes:'pao'}[match]))
-    .split(/\s+e\s+|[;\n]|,(?!\d)/).map(part=>part.trim()).filter(Boolean).map(part=>{
+  const measures = /^(colher(?:es)?(?: de (?:sopa|cha|servir))?|xicaras?(?: de cha)?|conchas?|fatias?|unidades?|un|gramas?|g|mililitros?|ml|porcoes|porcao|copos?(?: medios?| americanos?)?|potes?|pedacos?|doses?|dosador(?:es)?|scoops?|rodelas?|punhados?|canecas?|tigelas?|files?(?= de ))(?:\s+de)?(?:\s+|$)/;
+  const aliases = {grama:'g',gramas:'g',mililitro:'ml',mililitros:'ml',unidade:'un',unidades:'un',colheres:'colher',porcoes:'porção',porcao:'porção',dose:'porção',doses:'porção',dosadores:'dosador',scoop:'dosador',scoops:'dosador'};
+  return norm(raw).split(/\s+e\s+(?!oleo\b|beterraba\b|cenoura\b)|[;\n+]|,(?!\d)/).map(part=>part.trim()).filter(Boolean).map(part=>{
+      part=part.replace(/^(uma?|dois|duas|tres|meio|meia)\b/,word=>({um:1,uma:1,dois:2,duas:2,tres:3,meio:'0.5',meia:'0.5'}[word]));
       const match=part.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[,.]\d+)?)\s*/);
       let label=match?part.slice(match[0].length):part;
-      const unitMatch=label.match(new RegExp('^'+measures+'(?:\\s+de)?(?:\\s+|$)'));
+      const unitMatch=match?label.match(measures):null;
       if(unitMatch) label=label.slice(unitMatch[0].length).trim();
       const fraction = match?.[1].match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
       const amount=match?(fraction?Number(fraction[1]||0)+Number(fraction[2])/Number(fraction[3]):Number(match[1].replace(',','.'))):'';
       const safeAmount = Number.isFinite(amount)&&amount>0?amount:'';
-      const unitForm = unitMatch?.[1].replace(/ de (sopa|cha)$/,'');
-      const requested=aliases[unitForm]||unitForm||'';
-      const options=preparations[label] || [];
-      const food=options.length?null:catalog().find(f=>norm(f.name)===label||f.aliases?.includes(label));
+      const unitForm = (unitMatch?.[1]||'').replace(/^colher(?:es)? de (cha|servir)$/,'$1')
+        .replace(/ de (sopa|cha)$/,'').replace(/ medios?$/,'').replace(/^copos? americanos?$/,'americano');
+      const requested=aliases[unitForm]||unitForm.replace(/s$/,'');
+      const {food,options}=identifyFood(label);
       const unit = requested || (safeAmount && food?.units.un ? 'un' : '');
       return {food:food||null,label,options,amount:safeAmount,unit,requested};
     });
 }
 let foodDraft;
 function foodSearchHtml(query) {
-  const matches = catalog(foodDraft.kind!=='recipe').filter(f=>!query || norm(f.name).includes(norm(query)) || f.aliases?.some(alias=>alias.includes(norm(query)))).slice(0,query?30:6);
-  return matches.length?matches.map(f=>'<div class="list-entry"><div><strong>'+esc(f.name)+'</strong><p class="small">'+foodBasis(f)+'</p></div>'+
-    btn('Adicionar','food-add',{type:'soft',symbol:'plus',id:f.id})+'</div>').join(''):empty('Nenhum alimento encontrado. Você pode cadastrar um produto pelo rótulo.');
+  const group=foodDraft.group;
+  const list=catalog(foodDraft.kind!=='recipe').filter(food=>!group || String(food.group??'mine')===group);
+  const matches=findFoods(query,list);
+  const limit=foodDraft.limit||12;
+  if(!matches.length) return empty('Nenhum resultado. Tente outro nome ou selecione todos os grupos. Você também pode cadastrar um produto pelo rótulo.');
+  const count=matches.length===1?'1 opção':fmt(matches.length)+' opções';
+  return '<p class="small">'+count+'</p>'+matches.slice(0,limit).map(f=>{
+    const source=f.source===TACO?'TACO':f.source===TBCA?'TBCA':f.source===IBGE?'IBGE':f.source||'Meus alimentos';
+    return '<div class="list-entry food-result"><div><strong>'+esc(f.name)+'</strong><p class="small">'+foodBasis(f)+' · '+esc(source)+'</p></div>'+
+      btn('Adicionar','food-add',{type:'soft',symbol:'plus',id:f.id})+'</div>';
+  }).join('')+(matches.length>limit?btn('Mostrar mais','more-foods',{type:'alt'}):'');
 }
 function foodBasis(f) {
   if(f.basis==='porção') return fmt(f.kcal/100,1)+' kcal/porção';
@@ -438,16 +445,18 @@ function dietFields() {
     (d.items.length?d.items.map((item,i)=>dietItem(item,i)).join(''):empty('Adicione alimentos para calcular as calorias.'))+
     '<div class="balance-strip"><div><strong style="font-size:13px">'+(recipe?'Total da receita':'Total estimado')+'</strong><p class="small" id="diet-per"></p></div><strong id="diet-total">'+dietTotal()+'</strong></div>'+
     '<h3>Pesquisar '+(recipe?'ingredientes':'alimentos')+'</h3>'+input('food-search',d.query,'type="search" aria-label="Pesquisar alimentos" placeholder="Ex.: banana, arroz, leite"')+
-    '<p class="small">Base local com alimentos da <a href="'+TACO+'" target="_blank" rel="noopener">TACO</a> e da <a href="'+TBCA+'" target="_blank" rel="noopener">TBCA</a>. Medidas caseiras aproximadas.</p>'+
+    select('food-group',[...foodGroups.map((label,i)=>[String(i),label]),['mine','Meus alimentos']],d.group,'Todos os grupos')+
+    '<p class="small">Alimentos e preparações da <a href="'+TACO+'" target="_blank" rel="noopener">TACO</a>, da <a href="'+TBCA+'" target="_blank" rel="noopener">TBCA</a>, do <a href="'+IBGE+'" target="_blank" rel="noopener">IBGE</a> e de rótulos. Medidas caseiras aproximadas.</p>'+
     '<div class="list" id="food-results">'+foodSearchHtml(d.query)+'</div>';
 }
 function dietItem(item,i) {
   const f=item.food, available=f?Object.keys(f.units):[], energy=energyFor(f,item.amount,item.unit);
-  const choices=(item.options?.length?catalog().filter(food=>item.options.includes(food.id)):catalog(foodDraft.kind!=='recipe'));
+  const choices=f?[]:item.options.map(id=>catalogById(id)).filter(Boolean);
   return '<div class="edit-item meal-item"><div class="title-row"><div><h3>'+esc(f?.name||item.label||'Alimento a identificar')+'</h3>'+
     (f?.note?'<p class="small">'+esc(f.note)+'</p>':'')+'</div>'+
     ibtn('close','Remover '+(f?.name||item.label||'item'),'food-remove',String(i))+'</div>'+
-    (f?'':field(item.options?.length?'Modo de preparo':'Alimento',select('food-pick-'+i,choices.map(food=>[food.id,food.name]),'','Escolha uma opção')))+
+    (f?'':field('Alimento e preparo',input('refine-'+i,item.refine||'','type="search" placeholder="Pesquisar outro nome"'))+
+      '<div id="choices-'+i+'">'+foodChoices(i,choices)+'</div>')+
     '<div class="fields">'+field('Quantidade',numInput('food-amount-'+i,item.amount,0.001,50000))+
     field('Medida',select('food-unit-'+i,available.map(unit=>[unit,unitLabels[unit]]),item.unit,'Escolha a medida'))+'</div>'+
     '<div class="title-row"><span class="small" id="item-measure-'+i+'">'+measureText(item)+'</span><strong id="item-energy-'+i+'">'+(energy==null?'—':fmt(energy,1)+' kcal')+'</strong></div></div>';
@@ -479,6 +488,14 @@ function redrawDiet() {
   updateDialog(dietFields());
   updateDietTotals();
 }
+const defaultFoodsById=new Map(foods.map(food=>[food.id,food]));
+function catalogById(id) {
+  return defaultFoodsById.get(id)||db().products.find(f=>f.id===id)||db().recipes.find(f=>f.id===id);
+}
+function foodChoices(i,choices) {
+  if(!choices.length) return '<p class="notice">Pesquise o nome do alimento para identificar este item.</p>';
+  return select('food-pick-'+i,choices.map(f=>[f.id,f.name+' · '+foodBasis(f)]),'','Escolha uma opção');
+}
 function dietEditor(kind,id) {
   const isRecipe=kind==='recipe';
   const collection=isRecipe?db().recipes:db().meals;
@@ -501,8 +518,20 @@ function dietEditor(kind,id) {
     if(!isRecipe) selectedDay=d.date;
     done(isRecipe?'Receita salva.':'Refeição salva.');
   }, (node,event)=>{
-    if(event.type==='input' && node.name==='food-search') {
-      foodDraft.query=node.value; $('#food-results').innerHTML=foodSearchHtml(node.value); return;
+    if(node.name==='food-search'||node.name==='food-group') {
+      if(event.type==='change' && node.name==='food-search') return;
+      if(node.name==='food-search') foodDraft.query=node.value;
+      else foodDraft.group=node.value;
+      foodDraft.limit=12;
+      $('#food-results').innerHTML=foodSearchHtml(foodDraft.query);return;
+    }
+    if(node.name?.startsWith('refine-')) {
+      if(event.type!=='input') return;
+      const i=+node.name.split('-')[1], item=foodDraft.items[i];
+      const matches=findFoods(node.value||item.label,catalog());
+      item.refine=node.value;
+      item.options=matches.map(food=>food.id);
+      $('#choices-'+i).innerHTML=foodChoices(i,matches);return;
     }
     if(event.type==='change' && node.name?.startsWith('food-pick-') && node.value){
       dietValues();
@@ -692,6 +721,10 @@ const handlers = {
     animate($('canvas'),e.move,e.gear);
   },
   'meal-new':()=>dietEditor('meal'),
+  'more-foods':()=>{
+    foodDraft.limit=(foodDraft.limit||12)+24;
+    $('#food-results').innerHTML=foodSearchHtml(foodDraft.query);
+  },
   'meal-edit':id=>dietEditor('meal',id),
   'recipe-edit':id=>dietEditor('recipe',id),
   'product-edit':productEditor,
