@@ -16,7 +16,6 @@ const movement = (() => {
     const height=Math.sqrt(Math.max(0,length*length-dot(sub(a,b),sub(a,b))/4));
     return along(mix(a,b,.5),normal,height);
   }
-  const skin='#bf7954', shirt='#b4df72', shorts='#253744', shoe='#f4f6e9';
   const metal='#94a8ad', steel='#43565f', plate='#202f39', rubber='#253a40', grip='#c1e989';
   const frontal=['raise','overhead','seatedPress','pull','closePull','chin','pullup','abduct','adduct','sideLeg','shrug','pecDeck','crossover','sumo','facePull','alternateCurl'];
   const alternate=['alternateCurl','deadBug','birdDog','climber','taps'];
@@ -63,9 +62,14 @@ const movement = (() => {
       for(const sign of [-1,1]) {
         const p=end(sign);
         const radius=wide?15:7.2;
-        ball(p,radius,plate);
-        ball(add(p,0,0,1),radius*.73,steel,1);
-        ball(add(p,0,0,2),radius*.26,metal,2);
+        const axis=neutral?[sign,0,0]:[0,0,sign];
+        const disc=(lo,hi,r,color)=>model3D.cylinder(scene,along(p,axis,lo),along(p,axis,hi),r,color);
+        disc(-4,3,radius,plate);
+        disc(-2,1,radius*1.015,steel);
+        disc(3,3.6,radius*.8,steel);
+        disc(3.6,4,radius*.64,plate);
+        disc(4,5.5,radius*.32,metal);
+        disc(5.5,6,radius*.2,rubber);
       }
     }
     let hip=[0,92,0], lean=0, neck=0, reach=52;
@@ -106,10 +110,14 @@ const movement = (() => {
       hip=[0,32,0];lean=-45;
       segment([-60,63,0],[-8,16,0],6,rubber,6,-24);
       bench([-12,15,0],[18,15,0]);
-      segment([21,8,-24],[120,107,-24],3,steel,3,-40);
+      for(const z of [-24,24]){
+        segment([21,8,z],[120,107,z],2.6,steel);
+        segment([21,2,z],[119,2,z],2.1,steel);
+        segment([114,2,z],[114,102,z],2.1,steel);
+      }
     } else if(prone.includes(m)) {
       const height=m==='highPush'?39:0;
-      const anchor=m==='knees'?[0,6,0]:[0,8,0];
+      const anchor=m==='knees'?[0,6,0]:[0,18,0];
       const length=m==='knees'?44:86;
       const angle=Math.asin((height+61-35*t-anchor[1])/(length+reach));
       lean=90-angle/rad;
@@ -122,7 +130,7 @@ const movement = (() => {
         if(high)bench([-70,31,0],[-33,31,0]);
         const pivot=[-49,high?46:12,0];
         lean=high?-61-29*t:-90-22*t;
-        if(high)neck=10;
+        neck=high?10*t:22*t;
         hip=add(pivot,-sin(lean)*reach,-cos(lean)*reach);
       }
       if(m==='crunch'||m==='tableCrunch'){lean+=28*t;neck=12*t;}
@@ -131,13 +139,13 @@ const movement = (() => {
     const shoulder=add(hip,sin(lean)*reach,cos(lean)*reach+(m==='shrug'?6*t:0));
     const up=[sin(lean),cos(lean),0], forward=[cos(lean),-sin(lean),0];
     const head=along(along(shoulder,[sin(lean+neck),cos(lean+neck),0],19),forward,2);
-    const hands=[];
+    const hands=[],limbs=[];
     for(const sign of [-1,1]) {
       const active=side===sign?t:0;
       const h=add(hip,0,0,sign*jointHip),s=add(shoulder,0,0,sign*18);
       let foot=[0,8,sign*ankleWidth],knee,toe;
       let hand=add(s,5,-62,sign*4),elbow, pole=[-1,0,sign*.15];
-      if(m==='calf') {foot[1]+=6*t;toe=[15,4,foot[2]];}
+      if(m==='calf') {foot[1]+=6*t;toe=[15,8,foot[2]];}
       if(m==='sumo') knee=joint(h,foot,[1,0,sign],43);
       if(m==='proneCurl') {
         knee=add(h,-42,-4);
@@ -164,7 +172,7 @@ const movement = (() => {
         if(m==='extension'||m==='legCurl') {
           const angle=m==='extension'?83*t:80-90*t;
           foot=add(knee,42*sin(angle),-42*cos(angle));
-          toe=add(foot,15*cos(angle),15*sin(angle)-4);
+          toe=add(foot,15*cos(angle),15*sin(angle));
           const pad=add(foot,m==='extension'?5:-5,3);
           segment(knee,pad,2,metal);ball(pad,6,rubber);
         }
@@ -176,13 +184,19 @@ const movement = (() => {
         }
       }
       if(m==='legPress') {
-        foot=[44+20*t,63+24*t,sign*14];knee=joint(h,foot,[-1,1,0],43);
+        foot=[44+22*t,63+22*t,sign*14];knee=joint(h,foot,[-1,1,0],43);
         toe=add(foot,-8,13);
-        segment(add(foot,-12,22),add(foot,22,-12),4,steel);
+        const rail=[foot[0]+16,foot[1]-16,sign*24];
+        segment(add(foot,5,5),rail,3.1,steel);
+        segment(add(rail,-6,-6),add(rail,6,6),4,rubber);
+        if(sign===1){
+          const base=add(foot,5,5,-14);
+          model3D.platform(scene,base,steel);
+        }
       }
       if(m==='chin'||m==='pullup') {knee=add(h,8,-41);foot=add(knee,-28,-31);toe=add(foot,-2,-15);}
       if(prone.includes(m)) {
-        foot=[0,8,sign*(m==='taps'?24:13)];toe=add(foot,8,-5);
+        foot=[0,18,sign*(m==='taps'?24:13)];toe=add(foot,5,-10);
         knee=mix(foot,h,.5);
         if(m==='knees') {knee=[0,6,sign*11];foot=add(knee,-38,18);toe=add(foot,-12,-5);}
         if(m==='climber'&&active) {
@@ -216,15 +230,7 @@ const movement = (() => {
         if(sign===-1)stand(m==='gluteKick'?85:0,135,m==='gluteKick'?0:-82);
       }
       knee??=joint(h,foot,[1,0,0],43);
-      toe??=add(foot,14,-4,sign*2);
-      segment(h,mix(h,knee,.53),11,shorts,9);
-      segment(mix(h,knee,.53),knee,8.4,skin,6.2);
-      segment(knee,mix(knee,foot,.39),5.6,skin,6.7);
-      segment(mix(knee,foot,.39),foot,6.7,skin,3.6);
-      segment(mix(knee,foot,.82),foot,4,shoe,4.2);
-      segment(foot,toe,5.3,shoe,4);
-      segment(add(foot,0,-3),add(toe,0,-2),2,metal);
-
+      toe??=add(foot,14,0,sign*2);
       if(lying.includes(m)) {
         if(m==='fly'||m==='inclineFly') {
           const a=9+76*t;
@@ -237,9 +243,9 @@ const movement = (() => {
           elbow=add(s,-8,30);hand=add(elbow,-30*sin(105*t),30*cos(105*t));
         } else {
           const gap=m==='closeBench'?18:gear===barbell?35:16+18*t;
-          hand=add(shoulder,3+9*t,61-43*t,sign*gap);
-          const upperArm=joint(s,hand,[.64,-1,sign*(m==='closeBench'?.18:1)],31.6);
-          elbow=mix(upperArm,add(hand,0,-31),t*t);
+          const close=m==='closeBench';
+          hand=add(shoulder,3+(close?22:11)*t,61-43*t,sign*(gap+(close?1:0)));
+          elbow=joint(s,hand,[close?1:.6,-1,sign*(close?.1:1)],31.6);
         }
       } else if(prone.includes(m)) {
         const height=m==='highPush'?44:5;
@@ -305,7 +311,7 @@ const movement = (() => {
       else if(['extension','legCurl','abduct','adduct','legPress'].includes(m))hand=add(h,9,0,sign*10);
       else if(m==='gluteKick')hand=[85,115,sign*8];
       else if(m==='sideLeg')hand=sign===-1?[0,125,-77]:add(h,8,5,sign*5);
-      else if(m==='bridge'||m==='thrust')hand=gear===bodyweight?add(shoulder,58,-6,sign*23):add(hip,1,12,sign*15);
+      else if(m==='bridge'||m==='thrust')hand=gear===bodyweight?(m==='bridge'?add(shoulder,61,5-shoulder[1],sign*23):add(hip,4,10,sign*15)):add(hip,1,12,sign*15);
       else if(m==='crunch'||m==='tableCrunch')hand=add(shoulder,55,13,sign*14);
       else if(m==='legRaise')hand=add(hip,8,-5,sign*21);
       else if(m==='deadBug')hand=add(s,-61*sin(85*active),61*cos(85*active));
@@ -316,10 +322,7 @@ const movement = (() => {
       }
       elbow??=joint(s,hand,pole,31.6);
       hands.push(hand);
-      segment(s,elbow,6.5,skin,4.8);
-      segment(elbow,mix(elbow,hand,.28),4.6,skin,5.1);
-      segment(mix(elbow,hand,.28),hand,5.1,skin,3.2);
-      ball(hand,4.7,skin,2);
+      limbs.push({sign,h,s,knee,foot,toe,elbow,hand});
       if(gear===dumbbells&&!['bridge','pullover','french'].includes(m)&&(m!=='singleRow'||sign===1))
         weight(hand,false,['hammer','row','singleRow','split','bulgarian','shrug','squat','calf','kickback'].includes(m));
       if(gear===band)cableLine(hand,m==='seatedRow'?[92,83,0]:foot);
@@ -343,115 +346,101 @@ const movement = (() => {
       cableLine(end,anchor);
       ball(anchor,3,metal);
       if(m==='pull'||m==='closePull') {
-        stand(-32,183);segment([-32,183,0],anchor,2,steel,2,-50);
+        stand(50,183);segment([50,183,0],anchor,2,steel,2,-50);
       } else stand(anchor[0]+4,Math.max(30,anchor[1]));
     }
-    const waist=mix(hip,shoulder,.31);
-    segment(hip,waist,12,shirt,10.5,-1);
-    segment(waist,shoulder,10.6,shirt,14);
-    for(const sign of [-1,1]){
-      const collar=add(shoulder,0,0,sign*13);
-      segment(add(waist,0,0,sign*5),collar,8,shirt,9);
-      segment(add(hip,0,0,sign*7),add(hip,-sin(lean)*6,-cos(lean)*6,sign*7),10,shorts,10);
-    }
-    segment(shoulder,head,6,skin,5.5,-2);
-    ball(head,10.5,skin);
-    ball(along(head,forward,9),2.2,skin,3);
-    const hair=along(head,up,7);
-    segment(along(hair,forward,-5),along(hair,forward,3),7.5,'#302923',5.7,4);
-    for(const sign of [-1,1]){
-      ball(add(along(head,forward,9),0,0,sign*4),1.1,'#402e26',4);
-      ball(add(head,0,0,sign*10),2,skin);
-    }
+    model3D.body(scene,exercise,hip,shoulder,head,up,forward,limbs);
     return scene;
   }
 
-  const shades=new Map();
-  function tones(hex) {
-    if(!shades.has(hex)) {
-      const rgb=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16));
-      shades.set(hex,[.64,.97,1.12,.78].map(mult=>'rgb('+rgb.map(c=>Math.round(c*mult)).join(',')+')'));
-    }
-    return shades.get(hex);
-  }
-  function drawShape(ctx,shape) {
-    const {a,b,r,end,color}=shape;
-    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
-    const radius=Math.max(r,end);
-    ctx.save();
-    ctx.translate(a[0],a[1]);
-    ctx.rotate(Math.atan2(dy,dx));
-    const gradient=len<1?ctx.createRadialGradient(-r*.25,-r*.3,0,0,0,r):ctx.createLinearGradient(0,-radius,0,radius);
-    const colors=tones(color);
-    if(len<1) {
-      gradient.addColorStop(0,colors[2]);gradient.addColorStop(.65,colors[1]);gradient.addColorStop(1,colors[0]);
-    } else {
-      colors.forEach((c,i)=>gradient.addColorStop(i/3,c));
-    }
-    ctx.fillStyle=gradient;
-    ctx.beginPath();
-    ctx.arc(0,0,r,Math.PI/2,Math.PI*1.5);
-    ctx.arc(len,0,end,-Math.PI/2,Math.PI/2);
-    ctx.closePath();ctx.fill();
-    ctx.restore();
-  }
   function project(scene,azimuth) {
     const projectPoint=([x,y,z])=>{
       const depth=z*cos(azimuth)+x*sin(azimuth);
-      return [x*cos(azimuth)-z*sin(azimuth),-y*.99+depth*.13,depth];
+      return [x*cos(azimuth)-z*sin(azimuth),-y*.9934+depth*.115,depth];
     };
-    return scene.map(shape=>{
-      const a=projectPoint(shape.a),b=projectPoint(shape.b);
-      return {...shape,a,b,order:(a[2]+b[2])/2+shape.layer};
-    }).sort((a,b)=>a.order-b.order);
+    return scene.map(shape=>({a:projectPoint(shape.a),b:projectPoint(shape.b),r:shape.r}));
   }
-  function renderer(canvas,exercise,angle) {
+  function sampleMotion(exercise) {
+    const poses=[0,.25,.5,.75,1].map(t=>pose(exercise,t,1));
+    if(alternate.includes(exercise.move))poses.push(pose(exercise,.5,-1),pose(exercise,1,-1));
+    return poses;
+  }
+  function renderer(canvas,exercise,angle,bounds=sampleMotion(exercise)) {
     const ctx=canvas.getContext('2d');
     const width=canvas.width,height=canvas.height;
-    let left=Infinity,right=-Infinity,top=Infinity,bottom=0;
-    for(const t of [0,.25,.5,.75,1]){
-      for(const shape of project(pose(exercise,t,1),angle)) {
+    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+    for(const scene of bounds){
+      for(const shape of project(scene,angle)) {
         for(const [x,y] of [shape.a,shape.b]) {
-          const pad=Math.max(shape.r,shape.end)+3;
+          const pad=shape.r+1;
           left=Math.min(left,x-pad);right=Math.max(right,x+pad);
           top=Math.min(top,y-pad);bottom=Math.max(bottom,y+pad);
         }
       }
     }
-    const scale=Math.min(width*.9/(right-left),height*.89/(bottom-top));
+    const scale=Math.min(width*.9/(right-left),height*.93/(bottom-top));
     const xCenter=(left+right)/2;
+    const cy=(top+bottom)/2;
+    const render=model3D.surface(canvas,angle,scale,xCenter,cy);
+    const shadow=ctx.createRadialGradient(0,0,0,0,0,1);
+    shadow.addColorStop(0,'#122d3677');shadow.addColorStop(1,'#122d3600');
     return (t,side)=>{
-      ctx.resetTransform();ctx.clearRect(0,0,width,height);
-      ctx.translate(width/2,height/2);ctx.scale(scale,scale);ctx.translate(-xCenter,-(top+bottom)/2);
-      ctx.beginPath();ctx.ellipse(xCenter,1,(right-left)*.57,7,0,0,Math.PI*2);
-      ctx.fillStyle='#11241e26';ctx.fill();
-      for(const shape of project(pose(exercise,t,side),angle)) drawShape(ctx,shape);
+      render(pose(exercise,t,side));
+      ctx.save();ctx.globalCompositeOperation='destination-over';
+      ctx.translate(width/2,height/2-scale*(cy+1.5));
+      ctx.scale(scale*(right-left)*.62,scale*14);
+      ctx.fillStyle=shadow;ctx.fillRect(-1,-1,2,2);ctx.restore();
     };
   }
   function initialAngle(exercise) {
-    if(lying.includes(exercise.move))return -13;
-    if(exercise.move==='rearFly')return 38;
-    return frontal.includes(exercise.move)?67:20;
+    const m=exercise.move;
+    if(lying.includes(m))return -28;
+    if(m==='calf'||m==='legCurl'||m==='triceps'||m==='rope'||m==='french') return -42;
+    if(m==='adduct'||m==='abduct')return 54;
+    if(m==='thrust'||m==='bridge')return -18;
+    if(['row','singleRow','machineRow','seatedRow','straightPull','hinge','kickback','gluteKick','donkey','birdDog','proneCurl'].includes(m))return -32;
+    if(['rearFly','pull','closePull','chin','pullup','shrug','facePull'].includes(m))return -63;
+    if(['curl','alternateCurl','hammer','front','extension','squat','split','legPress','deadlift'].includes(m))return 37;
+    return frontal.includes(m)?63:23;
   }
   function still(canvas,exercise) {
     renderer(canvas,exercise,initialAngle(exercise))(.83,1);
   }
   function player(root,exercise,preferences={}) {
     const canvas=root.querySelector('canvas');
+    if(![...lying,...prone,...supine,'proneCurl','birdDog','donkey','legPress','singleRow'].includes(exercise.move)){
+      canvas.width=760;canvas.height=630;
+    }
+    const map=root.querySelector('.body-map');
+    map.open=preferences.mapOpen??!!root.closest('dialog');
+    let mapped=false;
+    map.ontoggle=()=>{
+      preferences.mapOpen=map.open;
+      if(map.open&&!mapped){model3D.maps(root,exercise);mapped=true;}
+    };
     const scrub=root.querySelector('input');
     const pause=root.querySelector('[data-control="pause"]');
     const speed=root.querySelector('[data-control="speed"]');
     const angleButton=root.querySelector('[data-control="angle"]');
     const phase=root.querySelector('.movement-phase');
+    const displayWidth=canvas.clientWidth;
+    if(displayWidth>0&&displayWidth<410){
+      const width=Math.round(displayWidth*1.85);
+      canvas.height=Math.round(canvas.height*width/canvas.width);
+      canvas.width=width;
+    }
     let angle=preferences.angle??initialAngle(exercise);
-    let draw=renderer(canvas,exercise,angle);
+    const bounds=sampleMotion(exercise);
+    let draw=renderer(canvas,exercise,angle,bounds);
     let paused=preferences.paused??matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame,lastTime,progress=preferences.progress??0,rate=preferences.rate??1;
     const both=alternate.includes(exercise.move);
     function paint() {
       const rep=progress*(both?2:1);
       const cycle=rep%1;
-      const t=(1-Math.cos(2*Math.PI*cycle))/2;
+      // Pequena pausa nas extremidades sem saltos ao trocar de lado.
+      const ramp=Math.min(1,Math.max(0,(Math.min(cycle,1-cycle)-.018)/.455));
+      const t=(1-Math.cos(Math.PI*ramp))/2;
       preferences.progress=progress;
       draw(t,rep>=1?-1:1);
       const label=cycle<.045||cycle>.965?'Posição inicial':cycle<.52?cues[exercise.move]:'Retorne com controle';
@@ -480,21 +469,41 @@ const movement = (() => {
     function showSettings() {
       speed.textContent=rate===1?'1×':'0,5×';
       speed.setAttribute('aria-pressed',String(rate===.5));
-      angleButton.setAttribute('aria-pressed',String(angle!==initialAngle(exercise)));
+      angleButton.title='Girar câmera';
+      angleButton.setAttribute('aria-label','Girar câmera, ângulo atual de '+angle+' graus');
     }
     speed.onclick=()=>{
       rate=rate===1 ? .5 : 1;
       preferences.rate=rate;
       showSettings();
     };
-    angleButton.onclick=()=>{
-      angle=angle===initialAngle(exercise)?(angle>45?18:67):initialAngle(exercise);
-      draw=renderer(canvas,exercise,angle);paint();
+    // Arraste horizontal para inspecionar a pose sem interferir na rolagem vertical.
+    let drag=null,rotationFrame;
+    function rotate(degrees) {
+      root.querySelector('.rotate-note').hidden=true;
+      angle=Math.round(((degrees+180)%360+360)%360-180);
+      draw=renderer(canvas,exercise,angle,bounds);paint();
       preferences.angle=angle;
       showSettings();
+    }
+    canvas.onpointerdown=event=>{
+      if(!event.isPrimary||event.button!==0)return;
+      drag={x:event.clientX,angle};
+      canvas.setPointerCapture(event.pointerId);
+    };
+    canvas.onpointermove=event=>{
+      if(!drag||!event.isPrimary)return;
+      const next=drag.angle+180*(event.clientX-drag.x)/canvas.clientWidth;
+      cancelAnimationFrame(rotationFrame);
+      rotationFrame=requestAnimationFrame(()=>rotate(next));
+    };
+    canvas.onlostpointercapture=event=>{if(event.isPrimary)drag=null;};
+    angleButton.onclick=()=>{
+      const views=[initialAngle(exercise),0,76,-74,-18];
+      rotate(views[(views.indexOf(angle)+1)%views.length]);
     };
     showSettings();paint();play(!paused);
-    return ()=>cancelAnimationFrame(frame);
+    return ()=>{cancelAnimationFrame(frame);cancelAnimationFrame(rotationFrame);};
   }
   return {player,still};
 })();

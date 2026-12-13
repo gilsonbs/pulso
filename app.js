@@ -192,13 +192,13 @@ function todayPage() {
 
 function movementPanel(e) {
   return '<section class="movement" aria-label="Execução de '+esc(e.name)+'">'+
-    '<div class="studio"><canvas width="900" height="550" role="img" aria-label="'+esc(e.name)+' em movimento"></canvas></div>'+
+    '<div class="studio"><canvas width="900" height="550" role="img" aria-label="'+esc(e.name)+' em movimento"></canvas><span class="rotate-note">↔ Arraste para girar</span></div>'+
     '<div class="movement-phase"></div>'+
     '<div class="motion-tools">'+
     '<button type="button" data-control="pause"></button>'+
     '<input type="range" min="0" max="1000" value="0" aria-label="Posição na repetição">'+
     '<button type="button" data-control="speed" aria-label="Câmera lenta" aria-pressed="false">1×</button>'+
-    '<button type="button" data-control="angle" aria-pressed="false">Ângulo</button></div></section>';
+    '<button type="button" data-control="angle">Ângulo</button></div>'+anatomy.panel(e)+'</section>';
 }
 const observePosters=new IntersectionObserver(entries=>{
   for(const entry of entries){
@@ -208,7 +208,7 @@ const observePosters=new IntersectionObserver(entries=>{
     observePosters.unobserve(canvas);
   }
 },{rootMargin:'220px'});
-const exerciseIndex = new Map(exercises.map(e=>[e.id,norm([e.name,e.group,e.gear,e.aliases].join(' ')).replace(/-/g,' ')]));
+const exerciseIndex = new Map(exercises.map(e=>[e.id,norm([e.name,e.group,e.gear,e.aliases,anatomy.keywords(e)].join(' ')).replace(/-/g,' ')]));
 function searchExercises(query) {
   const terms=norm(query).replace(/-/g,' ').split(/\s+/);
   return exercises.filter(e=>terms.every(term=>exerciseIndex.get(e.id).includes(term)));

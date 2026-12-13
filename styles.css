@@ -7,11 +7,26 @@
 .exercise-tile strong{display:block;line-height:1.22;font-size:16px;letter-spacing:-.02em}
 .exercise-tile small{display:block;font-size:13px;margin-top:5px;color:var(--muted)}
 .exercise-tile>.icon{width:28px;height:28px;border-radius:50%;background:var(--pale);padding:5px;color:var(--green)}
-.studio{background:radial-gradient(ellipse at 49% 38%,#f2f7e9 0%,#d4e2d8 100%);overflow:hidden;border-radius:11px}
+.studio{background:radial-gradient(ellipse at 50% 43%,#eff5f4,#d0ddd9);overflow:hidden;border-radius:11px}
 .exercise-tile canvas{width:100%;height:auto}
 .movement{border:1px solid #d3e3d7;border-radius:18px;overflow:hidden;min-width:0;background:white}
-.movement .studio{border-radius:0}
+.movement .studio{border-radius:0;position:relative}
+.movement .studio canvas{touch-action:pan-y pinch-zoom;cursor:grab}
+.movement .studio canvas:active{cursor:grabbing}
+.rotate-note{position:absolute;top:5px;left:6px;font-size:11px;font-weight:600;background:#f7fbf8c7;border-radius:20px;padding:3px 7px;color:#365049;pointer-events:none}
+.movement .studio:has(canvas:active) .rotate-note{display:none}
 .movement canvas{display:block;width:min(100%,540px);margin:auto;height:auto}
+.muscle-key{display:flex;gap:12px;padding:11px 14px;border-top:1px solid var(--line);line-height:1.35;font-size:14px}
+.muscle-key>div{flex:1}
+.muscle-key strong{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.muscle-key strong:before{content:"";width:11px;height:11px;flex:none;border-radius:50%;background:#f64436;box-shadow:inset 0 0 0 1px #631a002e}
+.muscle-key>div+div strong:before{background:#ffae1e}
+.muscle-key span{color:#46544f}
+.movement .body-map{margin:0;border:0;border-top:1px solid var(--line);padding:0;background:#f6f9f7;border-radius:0}
+.body-map summary{padding:12px 14px;font-weight:700;font-size:14px;color:var(--green);cursor:pointer;min-height:44px}
+.body-map>div{display:flex;justify-content:center}
+.body-map figure{margin:0;width:min(47%,145px);text-align:center;font-size:13px;font-weight:600}
+.movement .body-map p{margin:0;padding:10px 14px 14px;line-height:1.4;color:var(--muted);font-size:13px}
 .movement-phase{background:#e9f1e5;color:#264e37;font-weight:700;font-size:14px;min-height:36px;text-align:center;padding:8px}
 .motion-tools{display:flex;align-items:center;gap:8px;padding:9px}
 .motion-tools button{border:0;min-height:44px;min-width:44px;padding-inline:10px;background:var(--pale);border-radius:11px;color:var(--green);font-size:14px;font-weight:700}
