@@ -173,3 +173,13 @@ dialog::backdrop{background:#10271d80;backdrop-filter:blur(3px)}
 .week-plan .plan-day .table-scroll{overflow-x:auto}
 .rest-day{font-size:14px;color:var(--muted)}
 .rest-day strong{background:var(--bg);color:var(--muted)}
+
+.drinks .tabs{margin:0}
+.drinks .tabs button{min-height:44px}
+.drinks .food-result small{font-size:13px;color:var(--muted)}
+.drinks .food-result p{color:var(--green);font-weight:600}
+.drinks .food-result{break-inside:avoid}
+@media(min-width:760px){
+  #drink-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #drink-results>p,#drink-results>button{grid-column:1/-1}
+}

@@ -80,6 +80,38 @@ assert.ok(six[3].items.some(item=>item.exercise==='perdigueiro'));
 assert.equal(six.filter(r=>r.items.some(item=>item.exercise==='inseto'||item.exercise==='perdigueiro')).length,2);
 console.log('Disponibilidade semanal validada em',combinations.length*8,'cenários.');
 
+// Testa a interpretação e a energia com o mesmo catálogo usado pelo diário.
+const app = await read('app.js');
+const menu = await Promise.all(['data.js','alimentos.js','catalogo.js'].map(read));
+const diet = runInNewContext([
+  ...menu,app.split('\n').find(line=>line.startsWith('const norm =')),
+  'const db=()=>({products:[],recipes:[]});',
+  app.slice(app.indexOf('const catalog ='),app.indexOf('let foodDraft;')),
+  '({drinkCatalog, energyFor, parseFoods, unitLabels, foods})'
+].join('\n'),{},{timeout:3000});
+assert.equal(new Set(diet.foods.map(f=>f.id)).size,diet.foods.length);
+for(const f of diet.drinkCatalog){
+  assert.ok(f.basis==='ml' && f.units.ml===1 && f.units[f.serving]>0, f.name);
+  assert.ok(Object.keys(f.units).every(id=>diet.unitLabels[id]),f.name);
+}
+const beverageCases=[
+  ['2 latas de cerveja pilsen',287],['1 taça de vinho tinto',130.5],
+  ['1 copo de suco de uva integral',146],['1 lata de coca zero',0],
+  ['2 garrafas de 600 ml de cerveja pilsen',492],['1,5 L de água',0],
+  ['1 long neck de heineken zero',69.3],['1 copo de suco de melancia com açúcar',99],
+  ['1 copo de suco de melancia sem açúcar',52],['200 ml de coca original',85]
+];
+const parsed=diet.parseFoods(beverageCases.map(([label])=>label).join(' e '));
+assert.equal(parsed.length,beverageCases.length);
+for(const [i,{food,unit,amount}] of parsed.entries()){
+  const [label,expected]=beverageCases[i];
+  assert.ok(food && Math.abs(diet.energyFor(food,amount,unit)-expected)<0.001,label);
+}
+for(const item of diet.parseFoods('1 copo de suco de laranja e 1 taça de vinho e uma lata de cerveja')){
+  assert.ok(!item.food && item.options.length>=2,item.label);
+}
+console.log('Bebidas validadas',diet.drinkCatalog.length);
+
 await import('./build.mjs');
 const {default: worker} = await import('../dist/server/index.js');
 const get = path => worker.fetch(new Request(new URL(path,'https://pulso.test')), {});

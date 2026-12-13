@@ -537,29 +537,78 @@ function finishSession() {
 const catalog = (includeRecipes=true) => [...foods,...db().products,...(includeRecipes?db().recipes:[])];
 const energyFor = (food,amount,unit) => food?.units[unit] && Number(amount)>0 ? food.kcal*Number(amount)*food.units[unit]/100 : null;
 function parseFoods(raw) {
-  const measures = /^(colher(?:es)?(?: de (?:sopa|cha|servir))?|xicaras?(?: de cha)?|conchas?|fatias?|unidades?|un|gramas?|g|mililitros?|ml|porcoes|porcao|copos?(?: medios?| americanos?)?|potes?|pedacos?|doses?|dosador(?:es)?|scoops?|rodelas?|punhados?|canecas?|tigelas?|files?(?= de ))(?:\s+de)?(?:\s+|$)/;
-  const aliases = {grama:'g',gramas:'g',mililitro:'ml',mililitros:'ml',unidade:'un',unidades:'un',colheres:'colher',porcoes:'porção',porcao:'porção',dose:'porção',doses:'porção',dosadores:'dosador',scoop:'dosador',scoops:'dosador'};
-  return norm(raw).split(/\s+e\s+(?!oleo\b|beterraba\b|cenoura\b)|[;\n+]|,(?!\d)/).map(part=>part.trim()).filter(Boolean).map(part=>{
+  const measures = /^(colher(?:es)?(?: de (?:sopa|cha|servir))?|xicaras?(?: de cha)?|conchas?|fatias?|unidades?|un|gramas?|g|mililitros?|ml|litros?|l|porcoes|porcao|copos?(?: medios?| americanos?| grandes?)?|latinhas?|latas?|latao|latoes|long[ -]?necks?|garrafas?|tacas?|potes?|pedacos?|doses?|dosador(?:es)?|scoops?|rodelas?|punhados?|canecas?|tigelas?|files?(?= de ))(?:\s+de)?(?:\s+|$)/;
+  const aliases = {grama:'g',gramas:'g',mililitro:'ml',mililitros:'ml',l:'litro',litros:'litro',unidade:'un',unidades:'un',colheres:'colher',porcoes:'porção',porcao:'porção',dose:'porção',doses:'porção',dosadores:'dosador',scoop:'dosador',scoops:'dosador',lata:'lata350',latas:'lata350',latinha:'lata269',latinhas:'lata269',latao:'lata473',latoes:'lata473'};
+  return norm(raw).split(/\s+e\s+(?!oleo\b|beterraba\b|cenoura\b|acerola\b)|[;\n+]|,(?!\d)/).map(part=>part.trim()).filter(Boolean).map(part=>{
       part=part.replace(/^(uma?|dois|duas|tres|meio|meia)\b/,word=>({um:1,uma:1,dois:2,duas:2,tres:3,meio:'0.5',meia:'0.5'}[word]));
       const match=part.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[,.]\d+)?)\s*/);
       let label=match?part.slice(match[0].length):part;
       const unitMatch=match?label.match(measures):null;
       if(unitMatch) label=label.slice(unitMatch[0].length).trim();
       const fraction = match?.[1].match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
-      const amount=match?(fraction?Number(fraction[1]||0)+Number(fraction[2])/Number(fraction[3]):Number(match[1].replace(',','.'))):'';
-      const safeAmount = Number.isFinite(amount)&&amount>0?amount:'';
+      let amount=match?(fraction?Number(fraction[1]||0)+Number(fraction[2])/Number(fraction[3]):Number(match[1].replace(',','.'))):'';
       const unitForm = (unitMatch?.[1]||'').replace(/^colher(?:es)? de (cha|servir)$/,'$1')
-        .replace(/ de (sopa|cha)$/,'').replace(/ medios?$/,'').replace(/^copos? americanos?$/,'americano');
-      const requested=aliases[unitForm]||unitForm.replace(/s$/,'');
+        .replace(/ de (sopa|cha)$/,'').replace(/ medios?$/,'').replace(/^copos? americanos?$/,'americano')
+        .replace(/^copos? grandes?$/,'grande').replace(/^long[ -]?necks?$/,'longneck');
+      let requested=aliases[unitForm]||unitForm.replace(/s$/,'');
+      // Um volume explícito prevalece sobre o tamanho sugerido da embalagem.
+      if(!requested||/^(?:lata|garrafa|copo|taca|longneck|caneca|americano|grande|porção)/.test(requested)){
+        const volume=label.match(/^(?:de )?(\d+(?:[.,]\d+)?)\s*(ml|mililitros?|litros?|l)\b(?: de)?\s*|(?:\s+|^)(?:de )?(\d+(?:[.,]\d+)?)\s*(ml|mililitros?|litros?|l)$/);
+        if(volume){
+          const size=Number((volume[1]||volume[3]).replace(',','.'));
+          amount=(amount===''?1:amount)*size*((volume[2]||volume[4]).startsWith('l')?1000:1);
+          requested='ml';label=label.replace(volume[0],'').trim();
+        }
+      }
+      const safeAmount=Number.isFinite(amount)&&amount>0?amount:'';
       const {food,options}=identifyFood(label);
-      const unit = requested || (safeAmount && food?.units.un ? 'un' : '');
+      const unit=resolveMeasure(food,requested,safeAmount);
       return {food:food||null,label,options,amount:safeAmount,unit,requested};
     });
+}
+function resolveMeasure(food,requested,amount) {
+  if(requested==='porção'&&food?.units.dose50)return 'dose50';
+  if(requested==='garrafa'&&food?.drink) return ''; // O tamanho varia conforme a embalagem.
+  return requested || (amount&&food?.units.un&&!food.drink?'un':'');
+}
+const drinkView={category:'',query:'',limit:12};
+function drinkSource(f){
+  return f.source===TACO?'TACO':f.source===IBGE?'IBGE':f.source;
+}
+function drinkResults() {
+  const list=drinkCatalog.filter(f=>!drinkView.category||f.drink===drinkView.category);
+  const matches=findFoods(drinkView.query,list);
+  if(!matches.length)return empty('Nenhuma bebida encontrada. Mude a categoria ou cadastre o rótulo na aba Produtos.');
+  return '<p class="small" role="status">'+matches.length+(matches.length===1?' bebida':' bebidas')+'</p>'+
+    matches.slice(0,drinkView.limit).map(f=>{
+      const volume=f.units[f.serving];
+      return '<div class="list-entry food-result"><div><strong>'+esc(f.name)+'</strong>'+
+        '<p class="small">'+fmt(volume)+' ml · '+fmt(energyFor(f,1,f.serving),1)+' kcal</p>'+
+        '<small>'+foodBasis(f)+' · '+esc(drinkSource(f))+'</small></div>'+
+        btn('Registrar','drink-add',{id:f.id,type:'soft',attrs:'aria-label="Registrar '+esc(f.name)+'"'})+'</div>';
+    }).join('')+(matches.length>drinkView.limit?btn('Mostrar mais','drink-more',{type:'alt'}):'');
+}
+function drinksPanel(){
+  return '<section class="card stack drinks"><div><h2>Bebidas</h2><p class="small">Escolha uma bebida e confira o volume antes de salvar no diário.</p></div>'+
+    input('drink-search',drinkView.query,'type="search" aria-label="Pesquisar bebidas" placeholder="Ex.: suco de uva, coca zero, vinho"')+
+    '<div class="tabs" aria-label="Tipos de bebida">'+[['','Todas'],...Object.entries(drinkGroups)].map(([id,title])=>
+      tab(title,'drink-filter',id,drinkView.category)).join('')+'</div>'+
+    '<div class="list" id="drink-results">'+drinkResults()+'</div>'+
+    '<p class="small">Estimativas por volume. O preparo e o rótulo podem variar.</p></section>';
+}
+function newDietItem(food) {
+  const unit=food.serving||food.basis;
+  return {food,amount:unit==='g'||unit==='ml'?100:1,unit};
+}
+function measureLabel(f,unit) {
+  const label=unitLabels[unit]||unit;
+  if(f.basis!=='ml'||unit==='ml'||unit==='g'||label.includes(' ml'))return label;
+  return label+' ('+fmt(f.units[unit],1)+' ml)';
 }
 let foodDraft;
 function foodSearchHtml(query) {
   const group=foodDraft.group;
-  const list=catalog(foodDraft.kind!=='recipe').filter(food=>!group || String(food.group??'mine')===group);
+  const list=catalog(foodDraft.kind!=='recipe').filter(food=>!group || String(food.group??'mine')===group || group==='drink-'+food.drink);
   const matches=findFoods(query,list);
   const limit=foodDraft.limit||12;
   if(!matches.length) return empty('Nenhum resultado. Tente outro nome ou selecione todos os grupos. Você também pode cadastrar um produto pelo rótulo.');
@@ -590,14 +639,14 @@ function dietFields() {
   const d=foodDraft, recipe=d.kind==='recipe';
   return '<div class="fields">'+field(recipe?'Nome da receita':'Nome da refeição',input('meal-name',d.name,'required maxlength="70" placeholder="'+(recipe?'Ex.: Panqueca de banana':'Ex.: Almoço')+'"'))+
     (recipe?field('Rendimento (porções)',numInput('recipe-yield',d.yield,0.01,1000)):field('Data',dateInput('meal-date',d.date)))+'</div>'+
-    (recipe?'':'<div class="stack" style="gap:7px">'+field('Descreva a refeição','<textarea name="description" placeholder="Ex.: 2 ovos mexidos e 1 fatia de pão integral">'+esc(d.description)+'</textarea>')+
+    (recipe||d.quickDrink?'':'<div class="stack" style="gap:7px">'+field('Descreva a refeição','<textarea name="description" placeholder="Ex.: 2 ovos mexidos e 1 copo de suco de uva integral">'+esc(d.description)+'</textarea>')+
       '<div class="row">'+btn('Identificar alimentos','parse',{type:'soft',symbol:'food'})+'</div></div>')+
     (d.parsed?'<p class="notice">Revise os alimentos, os preparos e as porções identificados antes de salvar.</p>':'')+
-    '<h3>'+(recipe?'Ingredientes':'Itens da refeição')+'</h3>'+
+    '<h3>'+(recipe?'Ingredientes':d.quickDrink?'Porções':'Itens da refeição')+'</h3>'+
     (d.items.length?d.items.map((item,i)=>dietItem(item,i)).join(''):empty('Adicione alimentos para calcular as calorias.'))+
     '<div class="balance-strip"><div><strong style="font-size:13px">'+(recipe?'Total da receita':'Total estimado')+'</strong><p class="small" id="diet-per"></p></div><strong id="diet-total">'+dietTotal()+'</strong></div>'+
-    '<h3>Pesquisar '+(recipe?'ingredientes':'alimentos')+'</h3>'+input('food-search',d.query,'type="search" aria-label="Pesquisar alimentos" placeholder="Ex.: banana, arroz, leite"')+
-    select('food-group',[...foodGroups.map((label,i)=>[String(i),label]),['mine','Meus alimentos']],d.group,'Todos os grupos')+
+    '<h3>Pesquisar '+(recipe?'ingredientes':'alimentos')+'</h3>'+input('food-search',d.query,'type="search" aria-label="Pesquisar alimentos" placeholder="Ex.: arroz, suco, refrigerante"')+
+    select('food-group',[...foodGroups.flatMap((label,i)=>i===7?[[String(i),label],...Object.entries(drinkGroups).map(([id,name])=>['drink-'+id,'Bebidas · '+name])]:[[String(i),label]]),['mine','Meus alimentos']],d.group,'Todos os grupos')+
     '<p class="small">Alimentos e preparações da <a href="'+TACO+'" target="_blank" rel="noopener">TACO</a>, da <a href="'+TBCA+'" target="_blank" rel="noopener">TBCA</a>, do <a href="'+IBGE+'" target="_blank" rel="noopener">IBGE</a> e de rótulos. Medidas caseiras aproximadas.</p>'+
     '<div class="list" id="food-results">'+foodSearchHtml(d.query)+'</div>';
 }
@@ -610,7 +659,7 @@ function dietItem(item,i) {
     (f?'':field('Alimento e preparo',input('refine-'+i,item.refine||'','type="search" placeholder="Pesquisar outro nome"'))+
       '<div id="choices-'+i+'">'+foodChoices(i,choices)+'</div>')+
     '<div class="fields">'+field('Quantidade',numInput('food-amount-'+i,item.amount,0.001,50000))+
-    field('Medida',select('food-unit-'+i,available.map(unit=>[unit,unitLabels[unit]]),item.unit,'Escolha a medida'))+'</div>'+
+    field('Medida',select('food-unit-'+i,available.map(unit=>[unit,measureLabel(f,unit)]),item.unit,'Escolha a medida'))+'</div>'+
     '<div class="title-row"><span class="small" id="item-measure-'+i+'">'+measureText(item)+'</span><strong id="item-energy-'+i+'">'+(energy==null?'—':fmt(energy,1)+' kcal')+'</strong></div></div>';
 }
 function measureText(item) {
@@ -648,12 +697,18 @@ function foodChoices(i,choices) {
   if(!choices.length) return '<p class="notice">Pesquise o nome do alimento para identificar este item.</p>';
   return select('food-pick-'+i,choices.map(f=>[f.id,f.name+' · '+foodBasis(f)]),'','Escolha uma opção');
 }
-function dietEditor(kind,id) {
+function dietEditor(kind,id,drink) {
   const isRecipe=kind==='recipe';
   const collection=isRecipe?db().recipes:db().meals;
   const saved=collection.find(x=>x.id===id);
   foodDraft={kind,id:saved?.id||uid(),name:saved?.name||'',date:saved?.date||(page==='nutrition'?selectedDay:today()),yield:saved?.yield||'',query:'',description:'',items:(saved?.items||[]).map(({amount,unit,energy,...food})=>({food,amount,unit}))};
-  openDialog(isRecipe?(saved?'Editar receita':'Nova receita'):(saved?'Editar refeição':'Registrar refeição'),dietFields(),isRecipe?'Salvar receita':'Salvar refeição',()=>{
+  if(drink) {
+    foodDraft.quickDrink=true;
+    foodDraft.name=drink.name;
+    foodDraft.group='7';
+    foodDraft.items.push(newDietItem(drink));
+  }
+  openDialog(isRecipe?(saved?'Editar receita':'Nova receita'):drink?'Registrar bebida':(saved?'Editar refeição':'Registrar refeição'),dietFields(),isRecipe?'Salvar receita':drink?'Salvar bebida':'Salvar refeição',()=>{
     dietValues();
     const d=foodDraft; const name=d.name.trim();
     if(!name||!d.items.length) return error('Informe o nome e adicione pelo menos um item.');
@@ -668,7 +723,8 @@ function dietEditor(kind,id) {
     const index=collection.findIndex(x=>x.id===d.id);
     if(index<0) collection.push(value); else collection[index]=value;
     if(!isRecipe) selectedDay=d.date;
-    done(isRecipe?'Receita salva.':'Refeição salva.');
+    if(drink)foodTab='diary';
+    done(isRecipe?'Receita salva.':drink?'Bebida registrada no diário.':'Refeição salva.');
   }, (node,event)=>{
     if(node.name==='food-search'||node.name==='food-group') {
       if(event.type==='change' && node.name==='food-search') return;
@@ -689,7 +745,7 @@ function dietEditor(kind,id) {
       dietValues();
       const i=+node.name.split('-').at(-1), item=foodDraft.items[i];
       item.food=catalog().find(f=>f.id===node.value);
-      if(!item.unit && item.amount && item.food.units.un) item.unit='un';
+      item.unit=resolveMeasure(item.food,item.unit||item.requested,item.amount);
       redrawDiet();return;
     }
     dietValues();updateDietTotals();
@@ -717,9 +773,10 @@ function productEditor(id) {
 }
 function nutritionPage() {
   const d=daily(selectedDay), database=db();
-  const foodTabs = [['diary','Diário'],['weekly','Visão semanal'],['products','Produtos'],['recipes','Receitas']];
+  const foodTabs = [['diary','Diário'],['drinks','Bebidas'],['weekly','Visão semanal'],['products','Produtos'],['recipes','Receitas']];
   const head=section('Alimentação','Registre suas refeições e acompanhe seu balanço.',btn('Nova refeição','meal-new',{symbol:'plus'}))+
     '<div class="tabs" aria-label="Seções de alimentação">'+foodTabs.map(([id,label])=>tab(label,'food-tab',id,foodTab)).join('')+'</div>';
+  if(foodTab==='drinks')return head+drinksPanel();
   if(foodTab==='weekly') return head+weeklyPage();
   if(foodTab==='products'||foodTab==='recipes') {
     const recipe=foodTab==='recipes', list=recipe?database.recipes:database.products;
@@ -879,6 +936,15 @@ const handlers = {
     s.restUntil=Date.now()+s.items[s.index].rest*1000;
     save();currentRest();
   },
+  'drink-filter':id=>{
+    drinkView.category=id;drinkView.limit=12;
+    $$('[data-action="drink-filter"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===id)));
+    $('#drink-results').innerHTML=drinkResults();
+  },
+  'drink-more':()=>{
+    drinkView.limit+=12;$('#drink-results').innerHTML=drinkResults();
+  },
+  'drink-add':id=>dietEditor('meal',null,catalogById(id)),
   'meal-new':()=>dietEditor('meal'),
   'more-foods':()=>{
     foodDraft.limit=(foodDraft.limit||12)+24;
@@ -891,8 +957,7 @@ const handlers = {
     dietValues();
     const f=catalog().find(item=>item.id===id);
     if(!f) return;
-    const unit=f.basis;
-    foodDraft.items.push({food:f,amount:unit==='g'||unit==='ml'?100:1,unit});
+    foodDraft.items.push(newDietItem(f));
     redrawDiet();
     $('#diet-total').scrollIntoView({block:'nearest'});
   },
@@ -942,6 +1007,10 @@ document.addEventListener('change',event=>{
 });
 document.addEventListener('input',event=>{
   const node=event.target;
+  if(node.name==='drink-search'){
+    drinkView.query=node.value;drinkView.limit=12;
+    $('#drink-results').innerHTML=drinkResults();return;
+  }
   if(node.name==='exercise-search') {exerciseQuery=node.value;refreshExercises();return;}
   if(node.name==='routine-search') {
     const matches=searchExercises(node.value);
