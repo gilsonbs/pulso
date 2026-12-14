@@ -409,6 +409,35 @@ function trainingPage() {
       '<h2 class="section-title">Minhas rotinas</h2>'+(d.routines.length?'<div class="routine-grid">'+d.routines.map(r=>routineCard(r,false)).join('')+'</div>':empty('Você ainda não tem rotinas. Crie uma ou personalize um modelo abaixo.'))+
       '<h2 class="section-title">Rotinas de exemplo</h2><div class="routine-grid">'+templates.map(r=>routineCard(r,true)).join('')+'</div>');
 }
+// O teclado do iPhone pode reduzir e deslocar a área visível sem redimensionar a página.
+function revealInDialog(node) {
+  const body = $('#dialog-body');
+  if (!node || !body?.contains(node)) return;
+  const bounds = body.getBoundingClientRect(), rect = node.getBoundingClientRect();
+  const gap = Math.max(0, Math.min(12, (bounds.height - rect.height) / 2));
+  if (rect.top < bounds.top + gap || rect.height > bounds.height) body.scrollTop += rect.top - bounds.top - gap;
+  else if (rect.bottom > bounds.bottom - gap) body.scrollTop += rect.bottom - bounds.bottom + gap;
+}
+function fitDialog() {
+  const view = window.visualViewport;
+  if (view && view.scale !== 1) return;
+  dialog.style.setProperty('--visible-height', (view?.height || window.innerHeight) + 'px');
+  dialog.style.setProperty('--visible-top', Math.max(0, view?.offsetTop || 0) + 'px');
+  if (dialog.open) revealInDialog(document.activeElement);
+}
+let dialogFrame;
+function scheduleDialogFit() {
+  if (!dialog.open || dialogFrame) return;
+  dialogFrame = requestAnimationFrame(() => {
+    dialogFrame = null;
+    if (dialog.open) fitDialog();
+  });
+}
+window.visualViewport?.addEventListener('resize',scheduleDialogFit);
+window.visualViewport?.addEventListener('scroll',scheduleDialogFit);
+window.addEventListener('resize',scheduleDialogFit);
+dialog.addEventListener('focusin',scheduleDialogFit);
+
 function openDialog(title,html,label,submit,update) {
   stopPreview?.();
   modalAction = submit;
@@ -416,10 +445,15 @@ function openDialog(title,html,label,submit,update) {
   dialog.innerHTML = '<form id="modal-form"><header class="dialog-head"><h2 id="dialog-title">'+esc(title)+'</h2>'+ibtn('close','Fechar','close')+'</header>'+
     '<div class="dialog-body" id="dialog-body">'+html+'<p class="error" id="form-error" aria-live="polite"></p></div>'+
     (label?'<div class="dialog-actions actions">'+btn('Cancelar','close',{type:'alt'})+'<button class="btn" type="submit">'+esc(label)+'</button></div>':'')+'</form>';
+  fitDialog();
   if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
+  $('#dialog-body').scrollTop = 0;
 }
-function error(message) { $('#form-error').textContent = message; }
+function error(message) {
+  const alert = $('#form-error');
+  alert.textContent = message;
+  revealInDialog(alert);
+}
 function updateDialog(html) {
   $('#dialog-body').innerHTML = html+'<p class="error" id="form-error" aria-live="polite"></p>';
 }
@@ -921,7 +955,7 @@ const handlers = {
     if(!id) return error('Escolha um exercício da lista.');
     keepRoutine();routineDraft.items.push({exercise:id,sets:3,reps:10,load:0,rest:60});
     updateDialog(routineFields());
-    $('.edit-item:last-of-type',dialog)?.scrollIntoView({block:'nearest'});
+    revealInDialog($('.edit-item:last-of-type',dialog));
   },
   'routine-remove':id=>{keepRoutine();routineDraft.items.splice(+id,1);updateDialog(routineFields());},
   'exercise-info':previewExercise,
@@ -960,7 +994,7 @@ const handlers = {
     if(!f) return;
     foodDraft.items.push(newDietItem(f));
     redrawDiet();
-    $('#diet-total').scrollIntoView({block:'nearest'});
+    revealInDialog($('#diet-total'));
   },
   'food-remove':id=>{dietValues();foodDraft.items.splice(+id,1);redrawDiet();},
   parse:()=>{
