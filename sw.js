@@ -1,7 +1,7 @@
 // Guarda os arquivos do app para abrir sem internet. A rede tem prioridade:
 // com conexão, cada arquivo vem atualizado do servidor e a cópia guardada é renovada.
 // A API e o login nunca são guardados.
-const CACHE = 'pulso-app-v3';
+const CACHE = 'pulso-app-v4';
 const FILES = ['/', '/styles.css', '/exercicios.js', '/musculos.js', '/modelo.js', '/movimento.js', '/data.js', '/planos.js',
   '/alimentos.js', '/catalogo.js', '/app.js', '/cloud.js', '/manifest.webmanifest', '/assets/treino.webp',
   '/assets/icon-192.png', '/assets/icon-512.png', '/assets/apple-touch-icon.png'];

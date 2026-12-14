@@ -242,6 +242,18 @@ function shortcut(symbol,title,detail,action,color='') {
 }
 const standalone = () => navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+if (isIOS()) {
+  document.documentElement.classList.add('ios');
+  $('meta[name="viewport"]').content += ', maximum-scale=1';
+  // O Safari pode ignorar o limite do viewport. Intercepte apenas os gestos
+  // com vários dedos para preservar a rolagem e os toques nos controles.
+  const preventPinch = event => {
+    if (event.cancelable && (!event.touches || event.touches.length > 1)) event.preventDefault();
+  };
+  for (const type of ['gesturestart','gesturechange','touchmove']) {
+    document.addEventListener(type,preventPinch,{capture:true,passive:false});
+  }
+}
 function installHint(profile=false) {
   let closed;
   try {closed=localStorage.getItem('pulso-install-hint');} catch {}
